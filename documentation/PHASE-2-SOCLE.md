@@ -4,7 +4,11 @@ Installation et essais réalisés le 17/12/2026 sur le poste du cabinet.
 
 ## Conclusion
 
-Le socle est installé et chaque outil répond en local. Les essais portent sur de courts fichiers de synthèse vocale : ils prouvent le fonctionnement, pas la qualité sur de vraies réunions. Trois points restent ouverts : l'essai câble réseau débranché, la batterie d'essais d'Audit-Book et la qualité en Derja.
+Le socle est installé et fonctionne en local. Sur les premiers enregistrements réels, la transcription n'est pas utilisable sans relecture : 27 % seulement des segments dépassent le seuil de confiance du modèle.
+
+**Décision du 17/12/2026 : le Derja est reporté.** La chaîne retient Whisper large-v3-turbo, avec large-v3 en option, et pyannote. Le modèle Derja reste sur le disque, désactivé. Les passages en Derja d'un enregistrement sont donc transcrits par Whisper, qui ne les distingue pas de l'arabe standard : ils doivent être relus ou saisis à la main.
+
+Reste ouvert : l'essai câble réseau débranché et la mesure du taux d'erreur, qui suppose une transcription de référence.
 
 ## Matériel relevé
 
@@ -38,7 +42,7 @@ Réglages utilisateur modifiés : variable `OLLAMA_MODELS=C:\IA\modeles\ollama` 
 | --- | --- | --- | --- |
 | Systran/faster-whisper-large-v3 | transcription | MIT | 3,09 Go |
 | deepdml/faster-whisper-large-v3-turbo-ct2 | transcription rapide | MIT | 1,62 Go |
-| TheBiggyBang/whisper-small-tunisian-derja-ct2 | transcription Derja | Apache-2.0 | 0,25 Go |
+| TheBiggyBang/whisper-small-tunisian-derja-ct2 | Derja : **reporté**, désactivé | Apache-2.0 | 0,25 Go |
 | pyannote/speaker-diarization-community-1 | séparation des intervenants | CC-BY-4.0 | 0,03 Go |
 | qwen3:8b (Ollama) | traduction et analyse | Apache-2.0 | 5,23 Go |
 
@@ -59,12 +63,28 @@ Les bibliothèques Hugging Face étaient en mode hors ligne (`HF_HUB_OFFLINE=1`)
 
 Mémoire : pic de 2,0 Go pour le processus Whisper, 5,9 Go pour qwen3:8b. Whisper large-v3 (non turbo) est téléchargé et contrôlé, mais n'a pas été essayé.
 
+### Premiers enregistrements réels
+
+Cinq enregistrements, 29 minutes au total, traités sur le poste par `audio/transcrire_lot.py`. Ni les audios ni les textes ne sont dans ce dépôt.
+
+| Mesure | Résultat |
+| --- | --- |
+| Segments produits par large-v3-turbo | 696 : 27 % sûrs, 67 % incertains, 7 % inaudibles (arrondis) |
+| Vitesse, transcription large-v3-turbo | environ 0,8 fois la durée de l'audio |
+| Vitesse, séparation des intervenants | environ 1 fois |
+| **Chaîne retenue, sans Derja** | **environ 1,8 fois, soit 3 h 30 à 4 h pour une réunion de 2 heures** |
+| Avec le modèle Derja (reporté) | environ 2,7 fois |
+| Mémoire | 2,0 Go pour Whisper, 2,5 Go pour pyannote |
+
+Les vitesses viennent de l'enregistrement le moins perturbé par la mise en veille (6 min 38). Une extrapolation à 2 heures reste à confirmer.
+
 Points à retenir pour la phase 3 :
 
-- **Derja non évalué.** Le modèle n'a été essayé que sur du français.
-- **Séparation des voix à juger sur de vraies voix.** Deux voix de synthèse féminines ont été confondues.
-- **Terminologie.** « Commissaire aux comptes » a été mal traduit, et de deux façons différentes sur deux essais identiques. Le glossaire prévu au plan et une relecture humaine sont nécessaires.
-- **Durées.** Les mesures sur quelques secondes ne s'extrapolent pas à une réunion de deux heures : le processeur, de type portable basse consommation, peut ralentir sur un calcul long.
+- **Confiance n'est pas exactitude.** Le taux d'erreur réel ne sera connu qu'avec une transcription de référence.
+- **Nombre d'intervenants à vérifier.** Quatre à six voix trouvées selon les enregistrements, dont certaines très brèves ; à l'inverse, deux voix de synthèse ont été confondues.
+- **Whisper large-v3 reste à comparer** à large-v3-turbo sur les mêmes passages.
+- **Terminologie.** « Commissaire aux comptes » a été mal traduit par qwen3:8b, et de deux façons différentes. Le glossaire prévu au plan et une relecture humaine sont nécessaires.
+- **Mise en veille.** Elle suspend les calculs. Le poste doit rester branché et ouvert pendant un traitement.
 
 ## Anomalies rencontrées
 
@@ -77,12 +97,20 @@ Points à retenir pour la phase 3 :
 - La clé Hugging Face de l'utilisateur est enregistrée dans son profil Windows, hors du dépôt. Elle n'est plus utile une fois pyannote téléchargé et peut être révoquée.
 - Aucune donnée client n'a été utilisée.
 
+## Fonctionnement hors ligne
+
+Pendant le traitement des enregistrements réels, aucune connexion sortante de Python ni d'Ollama n'a été relevée de 17 h 30 à 18 h 25. Le relevé de la première partie du traitement a été perdu. Le pare-feu n'a pas été modifié.
+
 ## Audit-Book
 
-Aucune écriture dans `C:\Users\Dell\Audit-Book`. `git status` y est identique avant et après (branche `v2.14`, commit `7faaaff`, aucun changement). Ce contrôle ne couvre pas les dossiers exclus de Git (`donnees`, `pilotes`), qui n'ont été ni lus ni modifiés. Audit-Book n'a pas été lancé et sa batterie d'essais n'a pas été passée.
+Aucune écriture dans `C:\Users\Dell\Audit-Book`. `git status` y est identique avant et après (branche `v2.14`, commit `7faaaff`). Ce contrôle ne couvre pas les dossiers exclus de Git (`donnees`, `pilotes`), qui n'ont été ni lus ni modifiés.
 
-## Reste à faire pour clore la phase 2
+La batterie d'essais a été passée après redémarrage sur une copie du code, avec une base de démonstration séparée : 892 contrôles réussis. L'essai v4 exige une base neuve ; il a échoué sur une base déjà utilisée, puis réussi (48 sur 48) sur une base neuve. La partie facultative de l'essai v7 et le contrôle de navigation (navigateur) n'ont pas été lancés.
 
-- [ ] Redémarrer Windows.
+## Reste à faire
+
+- [x] Redémarrer Windows.
+- [x] Passer la batterie d'essais d'Audit-Book sur une démonstration.
 - [ ] Refaire les essais câble réseau débranché.
-- [ ] Passer la batterie d'essais d'Audit-Book sur son instance de démonstration.
+- [ ] Relire deux extraits pour mesurer le taux d'erreur et comparer large-v3 à large-v3-turbo.
+- [ ] Derja : reprendre quand une méthode d'intégration sera retenue.

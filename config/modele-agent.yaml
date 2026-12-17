@@ -12,21 +12,22 @@ entrees:
   taille_max_mo: 2048
   duree_max_minutes: 240
 langues:
-  acceptees: [fr, en, ar, aeb]                   # aeb = arabe tunisien (Derja), code ISO 639-3
+  acceptees: [fr, en, ar]                        # aeb (Derja) reporté le 17/12/2026 : non pris en charge
   detection: par_segment                         # changement de langue au sein d'une conversation
 outils:
   - faster_whisper                               # transcription
   - pyannote                                     # diarisation (désactivable)
 modeles:                                         # version exacte et empreinte, vérifiées au démarrage
   - role: transcription_generale
-    nom: whisper-large-v3-turbo-ct2
-    sha256: "<à renseigner à l'installation>"
-  - role: transcription_derja
-    nom: whisper-small-tunisian-derja-ct2
-    sha256: "<à renseigner à l'installation>"
+    nom: faster-whisper-large-v3-turbo-ct2
+    sha256: "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+  - role: transcription_option                   # plus lent, choisi à la demande
+    nom: faster-whisper-large-v3
+    sha256: "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1"
+  # Modèle Derja (whisper-small-tunisian-derja-ct2) : reporté le 17/12/2026, conservé sur disque, désactivé.
   - role: diarisation
-    nom: pyannote/speaker-diarization-community-1
-    sha256: "<à renseigner à l'installation>"
+    nom: speaker-diarization-community-1
+    sha256: "6f10ff60898a1d185fa22e1d11e0bfa8a92efec811f11bca48cb8cafebefd929"
 regles:
   - Conserver la transcription fidèle ; la version normalisée est une couche séparée, jamais substituée.
   - Ne jamais inventer un passage inaudible : écrire [inaudible] ou [incertain] avec l'horodatage.

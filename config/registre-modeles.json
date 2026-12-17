@@ -4,6 +4,7 @@
   "modeles": [
     {
       "nom": "faster-whisper-large-v3",
+      "statut": "optionnel",
       "source": "https://huggingface.co/Systran/faster-whisper-large-v3",
       "revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
       "licence": "mit",
@@ -56,6 +57,7 @@
     },
     {
       "nom": "faster-whisper-large-v3-turbo-ct2",
+      "statut": "actif",
       "source": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2",
       "revision": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8",
       "licence": "mit",
@@ -108,6 +110,7 @@
     },
     {
       "nom": "whisper-small-tunisian-derja-ct2",
+      "statut": "reporté",
       "source": "https://huggingface.co/TheBiggyBang/whisper-small-tunisian-derja-ct2",
       "revision": "4ea515fe3223e66f4a771b0c7059995e74eb5bfb",
       "licence": "apache-2.0",
@@ -160,6 +163,7 @@
     },
     {
       "nom": "speaker-diarization-community-1",
+      "statut": "actif",
       "source": "https://huggingface.co/pyannote/speaker-diarization-community-1",
       "revision": "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee",
       "licence": "cc-by-4.0",
@@ -234,6 +238,7 @@
     },
     {
       "nom": "qwen3:8b",
+      "statut": "actif",
       "source": "https://ollama.com/library/qwen3:8b",
       "revision": "b3d9ba7c899cfd112df2574c6a91458a70b724c5e4e50dfffd75574b2d1648e7",
       "licence": "apache-2.0",

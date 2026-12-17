@@ -2,10 +2,10 @@
 
 Usage : python audio/transcrire_lot.py --sortie DOSSIER fichier1.m4a [fichier2.m4a ...]
 
-Trois étapes, chacune dans son propre processus (un seul modèle lourd en mémoire à la fois) :
-  turbo      Whisper large-v3-turbo, langue détectée au fil de l'enregistrement
-  derja      Whisper small affiné pour le Derja
-  diarisation  pyannote community-1
+Deux étapes, chacune dans son propre processus (un seul modèle lourd en mémoire à la fois) :
+  transcription  Whisper large-v3-turbo (ou large-v3 avec --modele), langue détectée au fil de l'enregistrement
+  diarisation    pyannote community-1
+Le modèle Derja est reporté : il ne tourne qu'avec l'option --derja, à titre d'essai.
 Une étape déjà faite n'est pas refaite. Le contenu transcrit n'est jamais affiché à l'écran.
 """
 import argparse
@@ -32,6 +32,7 @@ os.environ.update({
 RACINE = Path(__file__).resolve().parent.parent
 MODELES = {
     "turbo": "faster-whisper-large-v3-turbo-ct2",
+    "large-v3": "faster-whisper-large-v3",
     "derja": "whisper-small-tunisian-derja-ct2",
     "diarisation": "speaker-diarization-community-1",
 }
@@ -93,7 +94,7 @@ def etape_whisper(etape, travaux):
     t = time.time()
     modele = WhisperModel(dossier, device="cpu", compute_type="int8", cpu_threads=10)
     chargement = time.time() - t
-    options = {"multilingual": True} if etape == "turbo" else {"language": "ar"}
+    options = {"language": "ar"} if etape == "derja" else {"multilingual": True}
     for source, dest in travaux:
         audio = decode_audio(str(source))
         t = time.time()
@@ -195,7 +196,7 @@ def fusionner(turbo, derja, diar):
         l["id"] = f"S{i}"
     # Chaque mot du modèle Derja rejoint la ligne la plus proche dans le temps.
     colonnes = {l["id"]: [] for l in lignes}
-    for m in (m for s in derja["segments"] for m in s["mots"]):
+    for m in (m for s in (derja["segments"] if derja else []) for m in s["mots"]):
         milieu = (m["debut"] + m["fin"]) / 2
         if lignes:
             proche = min(lignes, key=lambda l: max(l["debut"] - milieu, milieu - l["fin"], 0))
@@ -207,7 +208,7 @@ def mmss(s):
     return f"{int(s // 60):02d}:{int(s % 60):02d}"
 
 
-def document_word(chemin, nom, lignes, derja, intervenants):
+def document_word(chemin, nom, modele, lignes, derja, intervenants):
     from docx import Document
     from docx.enum.section import WD_ORIENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -239,10 +240,11 @@ def document_word(chemin, nom, lignes, derja, intervenants):
             p.alignment = WD_ALIGN_PARAGRAPH.LEFT  # « début de ligne », donc à droite en écriture arabe
             r._r.get_or_add_rPr().append(OxmlElement("w:rtl"))
 
-    largeurs = (Cm(2.6), Cm(8), Cm(8), Cm(8.1))
-    t = d.add_table(rows=1, cols=4)
+    titres = ["Repère", f"Whisper {modele}", *(["Modèle Derja"] if derja else []), "Texte exact (à saisir)"]
+    largeurs = [Cm(2.6)] + [Cm(24.1 / (len(titres) - 1))] * (len(titres) - 1)
+    t = d.add_table(rows=1, cols=len(titres))
     t.style, t.autofit = "Table Grid", False
-    for c, titre in zip(t.rows[0].cells, ("Repère", "Whisper large-v3-turbo", "Modèle Derja", "Texte exact (à saisir)")):
+    for c, titre in zip(t.rows[0].cells, titres):
         remplir(c, titre, gras=True)
     entete = OxmlElement("w:tblHeader")
     entete.set(qn("w:val"), "true")
@@ -251,16 +253,19 @@ def document_word(chemin, nom, lignes, derja, intervenants):
         c = t.add_row().cells
         remplir(c[0], f"{l['id']}  {mmss(l['debut'])}-{mmss(l['fin'])}\n{l['intervenant'] or 'I ?'}")
         remplir(c[1], ("[incertain] " if l["statut"] == "incertain" else "") + l["texte"], gris=l["statut"] != "sur")
-        remplir(c[2], derja[l["id"]])
+        if derja:
+            remplir(c[2], derja[l["id"]])
     for ligne in t.rows:
         for c, w in zip(ligne.cells, largeurs):
             c.width = w
     d.save(chemin)
 
 
-def assembler(source, dossier):
+def assembler(source, dossier, modele="turbo", avec_derja=False):
     from jsonschema import Draft202012Validator
-    turbo, derja, diar = (lire(dossier / f"brut_{e}.json") for e in MODELES)
+    etapes = [modele, *(["derja"] if avec_derja else []), "diarisation"]
+    bruts = {e: lire(dossier / f"brut_{e}.json") for e in etapes}
+    turbo, derja, diar = bruts[modele], bruts.get("derja"), bruts["diarisation"]
     lignes, colonne, intervenants = fusionner(turbo, derja, diar)
     schema = lire(RACINE / "config" / "paquet-v1.schema.json")["$defs"]["segment"]
     for l in lignes:
@@ -275,32 +280,35 @@ def assembler(source, dossier):
         "duree_audio_s": duree, "parole_s": round(parole, 1), "segments": len(lignes), "statuts": compte,
         "part_incertain": round(compte["incertain"] / len(lignes), 2) if lignes else None,
         "confiance_moyenne": round(sum(l["confiance"] for l in lignes) / len(lignes), 2) if lignes else None,
-        "langue_globale_turbo": [turbo["langue"], turbo["langue_p"]], "secondes_par_langue_estimee": langues,
-        "mots_turbo": sum(len(s["mots"]) for s in turbo["segments"]), "mots_derja": sum(len(s["mots"]) for s in derja["segments"]),
-        "repetitions_turbo": sum(s["compression"] > SEUIL_REPETITION for s in turbo["segments"]),
-        "repetitions_derja": sum(s["compression"] > SEUIL_REPETITION for s in derja["segments"]),
+        "langue_globale": [turbo["langue"], turbo["langue_p"]], "secondes_par_langue_estimee": langues,
+        "mots": sum(len(s["mots"]) for s in turbo["segments"]),
+        "repetitions": sum(s["compression"] > SEUIL_REPETITION for s in turbo["segments"]),
         "temps_par_intervenant_s": {},
         "etapes": {e: {"calcul_s": b["calcul_s"], "facteur": round(b["calcul_s"] / duree, 2),
-                       "pic_memoire_go": b["pic_memoire_go"]} for e, b in zip(MODELES, (turbo, derja, diar))},
+                       "pic_memoire_go": b["pic_memoire_go"]} for e, b in bruts.items()},
     }
     for l in lignes:
         c = l["intervenant"] or "non attribué"
         mesures["temps_par_intervenant_s"][c] = round(mesures["temps_par_intervenant_s"].get(c, 0) + l["fin"] - l["debut"], 1)
-    ecrire(dossier / "transcription.json", {
+    suffixe = f"{modele}{'+derja' if avec_derja else ''}"
+    ecrire(dossier / f"transcription_{suffixe}.json", {
         "format": "transcription-locale-v1", "cree_le": datetime.now().astimezone().isoformat(timespec="seconds"),
         "source": {"nom": source.name, "sha256": empreinte(source), "type": "audio", "duree_s": duree},
-        "modeles": [b["modele"] for b in (turbo, derja, diar)],
+        "modeles": [b["modele"] for b in bruts.values()],
         "intervenants": [{"code": c, "nom": None, "nomme_par": None} for c in intervenants],
-        "transcription": lignes, "derja_par_segment": colonne, "mesures": mesures})
-    word = dossier / f"{source.stem} - transcription à relire.docx"
+        "transcription": lignes, **({"derja_par_segment": colonne} if avec_derja else {}), "mesures": mesures})
+    word = dossier / f"{source.stem} - à relire ({suffixe}).docx"
     if not word.exists():      # ne jamais écraser un document que l'utilisateur a pu corriger
-        document_word(word, source.stem, lignes, colonne, intervenants)
+        document_word(word, source.stem, MODELES[modele].replace("faster-whisper-", "").replace("-ct2", ""),
+                      lignes, colonne if avec_derja else None, intervenants)
     return mesures
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sortie", type=Path, required=True)
+    p.add_argument("--modele", choices=("turbo", "large-v3"), default="turbo", help="large-v3 : plus lent")
+    p.add_argument("--derja", action="store_true", help="ajoute le modèle Derja (reporté, à titre d'essai)")
     p.add_argument("--etape", choices=MODELES, help=argparse.SUPPRESS)
     p.add_argument("fichiers", nargs="+", type=Path)
     a = p.parse_args()
@@ -313,12 +321,12 @@ def main():
         if not f.is_file():
             raise SystemExit(f"Fichier introuvable : {f}")
         (a.sortie / f.stem).mkdir(parents=True, exist_ok=True)
-    for etape in MODELES:
+    for etape in (a.modele, *(["derja"] if a.derja else []), "diarisation"):
         restant = [str(f) for f in a.fichiers if not (a.sortie / f.stem / f"brut_{etape}.json").exists()]
         if restant:
             subprocess.run([sys.executable, __file__, "--sortie", str(a.sortie), "--etape", etape, *restant], check=True)
     for f in a.fichiers:
-        print(f.stem, json.dumps(assembler(f, a.sortie / f.stem), ensure_ascii=False), flush=True)
+        print(f.stem, json.dumps(assembler(f, a.sortie / f.stem, a.modele, a.derja), ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":
