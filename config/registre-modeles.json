@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "genere_le": "2026-12-17T15:46:56+01:00",
+  "modeles": [
+    {
+      "nom": "faster-whisper-large-v3",
+      "source": "https://huggingface.co/Systran/faster-whisper-large-v3",
+      "revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+      "licence": "mit",
+      "dossier": "C:\\IA\\modeles\\whisper\\faster-whisper-large-v3",
+      "fichiers": [
+        {
+          "fichier": ".gitattributes",
+          "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+          "taille": 1519,
+          "date": "2026-12-17T14:05:02+01:00"
+        },
+        {
+          "fichier": "config.json",
+          "sha256": "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9",
+          "taille": 2394,
+          "date": "2026-12-17T14:05:02+01:00"
+        },
+        {
+          "fichier": "model.bin",
+          "sha256": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1",
+          "taille": 3087284237,
+          "date": "2026-12-17T15:23:24+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "taille": 340,
+          "date": "2026-12-17T14:05:02+01:00"
+        },
+        {
+          "fichier": "README.md",
+          "sha256": "39e96252229f5a3d0141dc81afb65a36fd205461ac21e5b70f2cd1248ef0082c",
+          "taille": 2052,
+          "date": "2026-12-17T14:05:02+01:00"
+        },
+        {
+          "fichier": "tokenizer.json",
+          "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+          "taille": 2480617,
+          "date": "2026-12-17T14:05:04+01:00"
+        },
+        {
+          "fichier": "vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "taille": 1068114,
+          "date": "2026-12-17T14:05:03+01:00"
+        }
+      ]
+    },
+    {
+      "nom": "faster-whisper-large-v3-turbo-ct2",
+      "source": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2",
+      "revision": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8",
+      "licence": "mit",
+      "dossier": "C:\\IA\\modeles\\whisper\\faster-whisper-large-v3-turbo-ct2",
+      "fichiers": [
+        {
+          "fichier": ".gitattributes",
+          "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+          "taille": 1519,
+          "date": "2026-12-17T15:23:27+01:00"
+        },
+        {
+          "fichier": "config.json",
+          "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+          "taille": 2263,
+          "date": "2026-12-17T15:23:27+01:00"
+        },
+        {
+          "fichier": "model.bin",
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+          "taille": 1617884929,
+          "date": "2026-12-17T15:44:12+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "taille": 340,
+          "date": "2026-12-17T15:23:26+01:00"
+        },
+        {
+          "fichier": "README.md",
+          "sha256": "0b54ba6aa7769ae8d03964d51c3b045d313a92741e248d03c2c258146745249c",
+          "taille": 2454,
+          "date": "2026-12-17T15:23:26+01:00"
+        },
+        {
+          "fichier": "tokenizer.json",
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "taille": 2710337,
+          "date": "2026-12-17T15:23:28+01:00"
+        },
+        {
+          "fichier": "vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "taille": 1068114,
+          "date": "2026-12-17T15:23:28+01:00"
+        }
+      ]
+    },
+    {
+      "nom": "whisper-small-tunisian-derja-ct2",
+      "source": "https://huggingface.co/TheBiggyBang/whisper-small-tunisian-derja-ct2",
+      "revision": "4ea515fe3223e66f4a771b0c7059995e74eb5bfb",
+      "licence": "apache-2.0",
+      "dossier": "C:\\IA\\modeles\\whisper\\whisper-small-tunisian-derja-ct2",
+      "fichiers": [
+        {
+          "fichier": ".gitattributes",
+          "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+          "taille": 1519,
+          "date": "2026-12-17T15:44:12+01:00"
+        },
+        {
+          "fichier": "config.json",
+          "sha256": "707bcfea9f540464f702957e4c974a262cd378df563f25c96da0778e3b9f7b84",
+          "taille": 2348,
+          "date": "2026-12-17T15:44:12+01:00"
+        },
+        {
+          "fichier": "model.bin",
+          "sha256": "4dbabfad81d98d0200ff51d660f9c9a5f5505c5e465019938aae2e89e88433aa",
+          "taille": 244612629,
+          "date": "2026-12-17T15:46:28+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "preprocessor_config.json",
+          "sha256": "994838f1fa6462c8b9b3c90edada831f11f3dd8b4664634e18f4694d005c9dbf",
+          "taille": 356,
+          "date": "2026-12-17T15:44:13+01:00"
+        },
+        {
+          "fichier": "README.md",
+          "sha256": "dfc0d6989739452ada7ba7f4748b75c92f6d85280b4533a107684215c7be8702",
+          "taille": 8831,
+          "date": "2026-12-17T15:44:13+01:00"
+        },
+        {
+          "fichier": "tokenizer.json",
+          "sha256": "daf5676f2d06c39fab5e2c1fb4d15d086e271d7af3212ba8ffb496c4be013b74",
+          "taille": 3931230,
+          "date": "2026-12-17T15:44:13+01:00"
+        },
+        {
+          "fichier": "vocabulary.json",
+          "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47",
+          "taille": 1068103,
+          "date": "2026-12-17T15:44:13+01:00"
+        }
+      ]
+    },
+    {
+      "nom": "speaker-diarization-community-1",
+      "source": "https://huggingface.co/pyannote/speaker-diarization-community-1",
+      "revision": "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee",
+      "licence": "cc-by-4.0",
+      "dossier": "C:\\IA\\modeles\\pyannote\\speaker-diarization-community-1",
+      "fichiers": [
+        {
+          "fichier": ".gitattributes",
+          "sha256": "5ca5d721264b62c84e55b912e7cdb019439cad30d41df8aeea3a23f9b1f86ef3",
+          "taille": 1571,
+          "date": "2026-12-17T14:38:49+01:00"
+        },
+        {
+          "fichier": "config.yaml",
+          "sha256": "5ce2bfa9a938dc132cec1172592d65173cbb8f444ea1e4133f10f9391de155be",
+          "taille": 444,
+          "date": "2026-12-17T14:38:49+01:00"
+        },
+        {
+          "fichier": "diarization.gif",
+          "sha256": "0d925ad38995d89009260e493b0ae2e684c3e1397f495265ed841c45c4f73a35",
+          "taille": 861445,
+          "date": "2026-12-17T14:38:55+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "embedding/pytorch_model.bin",
+          "sha256": "6f10ff60898a1d185fa22e1d11e0bfa8a92efec811f11bca48cb8cafebefd929",
+          "taille": 26646242,
+          "date": "2026-12-17T14:39:26+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "embedding/README.md",
+          "sha256": "fa9e5105ae95edb231d841476cdb91eef4be0621c372ed4f7d3421294b5f8ad7",
+          "taille": 938,
+          "date": "2026-12-17T14:38:48+01:00"
+        },
+        {
+          "fichier": "plda/plda.npz",
+          "sha256": "9b77bcd840692710dd3496f62ecfeed8d8e5f002fd991b785079b244eab7d255",
+          "taille": 133852,
+          "date": "2026-12-17T14:38:53+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "plda/README.md",
+          "sha256": "e1316dbbeb3261431478d48ceebbd4bba395c3587e7b80c254dbab00f1209d0a",
+          "taille": 220,
+          "date": "2026-12-17T14:38:48+01:00"
+        },
+        {
+          "fichier": "plda/xvec_transform.npz",
+          "sha256": "325f1ce8e48f7e55e9c8aa47e05d2766b7c48c4b25b8de8dd751e7a4cc5fbe8f",
+          "taille": 134376,
+          "date": "2026-12-17T14:38:53+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "README.md",
+          "sha256": "2db91f9265bd81f1653ff088b5bff22bf6aebebea03328513af65501643f8a31",
+          "taille": 9978,
+          "date": "2026-12-17T14:38:48+01:00"
+        },
+        {
+          "fichier": "segmentation/pytorch_model.bin",
+          "sha256": "7ad24338d844fb95985486eb1a464e32d229f6d7a03c9abe60f978bacf3f816e",
+          "taille": 5906507,
+          "date": "2026-12-17T14:39:33+01:00",
+          "conforme_source": true
+        }
+      ]
+    },
+    {
+      "nom": "qwen3:8b",
+      "source": "https://ollama.com/library/qwen3:8b",
+      "revision": "b3d9ba7c899cfd112df2574c6a91458a70b724c5e4e50dfffd75574b2d1648e7",
+      "licence": "apache-2.0",
+      "dossier": "C:\\IA\\modeles\\ollama",
+      "fichiers": [
+        {
+          "fichier": "blobs/sha256-05a61d37b08453e59290add468e3bb2f688e23a01e967fecb0e2fa41218cea76",
+          "sha256": "05a61d37b08453e59290add468e3bb2f688e23a01e967fecb0e2fa41218cea76",
+          "taille": 487,
+          "date": "2026-12-17T14:38:33+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "blobs/sha256-500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+          "sha256": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+          "taille": 859,
+          "date": "2026-12-17T15:33:08+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "blobs/sha256-a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+          "sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+          "taille": 5225374496,
+          "date": "2026-12-17T15:32:57+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "blobs/sha256-ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4",
+          "sha256": "ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4",
+          "taille": 1723,
+          "date": "2026-12-17T15:32:59+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "blobs/sha256-cff3f395ef3756ab63e58b0ad1b32bb6f802905cae1472e6a12034e4246fbbdb",
+          "sha256": "cff3f395ef3756ab63e58b0ad1b32bb6f802905cae1472e6a12034e4246fbbdb",
+          "taille": 120,
+          "date": "2026-12-17T15:33:01+01:00",
+          "conforme_source": true
+        },
+        {
+          "fichier": "blobs/sha256-d18a5cc71b84bc4af394a31116bd3932b42241de70c77d2b76d69a314ec8aa12",
+          "sha256": "d18a5cc71b84bc4af394a31116bd3932b42241de70c77d2b76d69a314ec8aa12",
+          "taille": 11338,
+          "date": "2026-12-17T15:33:00+01:00",
+          "conforme_source": true
+        }
+      ]
+    }
+  ]
+}
