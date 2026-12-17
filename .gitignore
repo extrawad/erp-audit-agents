@@ -1,0 +1,25 @@
+# Jamais dans le dépôt : données des clients, enregistrements, modèles IA, secrets
+donnees/
+enregistrements/
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.mov
+*.db
+*.db-wal
+*.db-shm
+modeles/
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.onnx
+.env
+*.key
+*.pem
+logs/
+*.log
+__pycache__/
+*.pyc
+.venv/

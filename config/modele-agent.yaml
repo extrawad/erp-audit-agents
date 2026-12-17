@@ -1,0 +1,51 @@
+# Modèle standard de configuration d'un agent – Agents Audit (brouillon phase 2, 17/12/2026)
+# Un agent = ce fichier + une fonction Python. Rien d'autre à modifier pour en ajouter un.
+identite:
+  code: B                       # A documentaire, B audio, C vidéo, D traduction, E analyse, F rédaction, G qualité
+  nom: Agent de reconnaissance audio
+  version: 0.1.0
+  mission: >
+    Transcrire fidèlement un enregistrement dans la ou les langues réellement parlées,
+    avec horodatage, intervenants et passages incertains signalés. Ne jamais traduire ni interpréter.
+entrees:
+  types: [audio/mpeg, audio/wav, audio/mp4]      # MP3, WAV, M4A
+  taille_max_mo: 2048
+  duree_max_minutes: 240
+langues:
+  acceptees: [fr, en, ar, aeb]                   # aeb = arabe tunisien (Derja), code ISO 639-3
+  detection: par_segment                         # changement de langue au sein d'une conversation
+outils:
+  - faster_whisper                               # transcription
+  - pyannote                                     # diarisation (désactivable)
+modeles:                                         # version exacte et empreinte, vérifiées au démarrage
+  - role: transcription_generale
+    nom: whisper-large-v3-turbo-ct2
+    sha256: "<à renseigner à l'installation>"
+  - role: transcription_derja
+    nom: whisper-small-tunisian-derja-ct2
+    sha256: "<à renseigner à l'installation>"
+  - role: diarisation
+    nom: pyannote/speaker-diarization-community-1
+    sha256: "<à renseigner à l'installation>"
+regles:
+  - Conserver la transcription fidèle ; la version normalisée est une couche séparée, jamais substituée.
+  - Ne jamais inventer un passage inaudible : écrire [inaudible] ou [incertain] avec l'horodatage.
+  - Ne jamais attribuer un nom réel à un intervenant : « Intervenant 1, 2… » ; le nom est saisi par un humain.
+  - Toute détection Derja / arabe standard est marquée « estimation ».
+sortie:
+  format: paquet_v1                              # voir paquet-v1.schema.json
+  sections: [transcription]
+controle_qualite:
+  seuil_confiance_segment: 0.6                   # en dessous : segment marqué [incertain]
+  verifications: [horodatages_croissants, aucun_segment_vide, couverture_duree_95pc]
+tracabilite:
+  journaliser: [debut, fin, modeles_utilises, duree_calcul, utilisateur, corrections]
+erreurs:
+  reprise_apres_arret: oui                       # découpage en blocs de 15 min, reprise au dernier bloc terminé
+  echec: statut « Échec » avec message lisible, fichier source conservé
+hors_ligne:
+  obligatoire: oui
+  reseau: interdit                               # aucun appel sortant ; HF_HUB_OFFLINE=1
+ressources:
+  file: lourde                                   # un seul traitement lourd à la fois
+  memoire_max_go: 8
