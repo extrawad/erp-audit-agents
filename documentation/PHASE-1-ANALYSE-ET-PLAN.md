@@ -171,7 +171,7 @@ La phase 2 demande environ 20 Go de téléchargements, une seule fois, puis tout
 
 | # | Élément | Origine | Emplacement proposé | Taille approximative |
 | --- | --- | --- | --- | --- |
-| 1 | Dossier de développement `ERP_AUDIT_AGENTS`, dépôt Git local sans dépôt distant | Créé sur le poste | `C:\Users\Dell\ERP_AUDIT_AGENTS` | négligeable |
+| 1 | Dossier de développement `ERP_AUDIT_AGENTS`, clone du dépôt GitHub privé extrawad/erp-audit-agents | Créé sur le poste | `C:\Users\Dell\ERP_AUDIT_AGENTS` | négligeable |
 | 2 | Environnement Python 3.12 distinct | `python -m venv` | `C:\Users\Dell\.venvs\agents` | 0,1 Go |
 | 3 | Faster-Whisper 1.2.1 (avec CTranslate2, PyAV, détection de silence) | PyPI | environnement n° 2 | 0,3 Go |
 | 4 | PyTorch version processeur et pyannote.audio 4 | PyPI | environnement n° 2 | 2 Go |
