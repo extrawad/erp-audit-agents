@@ -31,8 +31,8 @@ def charger_config(chemin=None) -> dict:
         return yaml.safe_load(f)
 
 
-def _dossier_tessdata(moteur: MoteurTesseract) -> Path | None:
-    candidats = [moteur.tessdata, Path(moteur.cmd).parent / "tessdata",
+def _dossier_tessdata(moteur: MoteurTesseract, dossier: str | None) -> Path | None:
+    candidats = [dossier, Path(moteur.cmd).parent / "tessdata",
                  *sorted(Path("/usr/share/tesseract-ocr").glob("*/tessdata"))]
     for c in candidats:
         if c and Path(c).is_dir():
@@ -44,11 +44,15 @@ def modeles_utilises(moteur: MoteurTesseract | None, ref_chemin: Path) -> list[d
     res = [{"role": "referentiel_pre_remplissage", "nom": ref_chemin.name, "sha256": sha256_fichier(ref_chemin)}]
     if moteur:
         res.append({"role": "ocr_moteur", "nom": moteur.version(), "sha256": sha256_fichier(Path(moteur.cmd))})
-        dossier = _dossier_tessdata(moteur)
-        for langue in moteur.langues.split("+"):
-            f = dossier / f"{langue}.traineddata" if dossier else None
-            res.append({"role": f"ocr_langue_{langue}", "nom": f"{langue}.traineddata",
-                        "sha256": sha256_fichier(f) if f and f.is_file() else "introuvable"})
+        usages = [("ocr_langue", moteur.tessdata)]
+        if moteur.tessdata_lignes != moteur.tessdata:
+            usages.append(("ocr_relecture_ligne", moteur.tessdata_lignes))
+        for role, choisi in usages:
+            dossier = _dossier_tessdata(moteur, choisi)
+            for langue in moteur.langues.split("+"):
+                f = dossier / f"{langue}.traineddata" if dossier else None
+                res.append({"role": f"{role}_{langue}", "nom": f"{langue}.traineddata",
+                            "sha256": sha256_fichier(f) if f and f.is_file() else "introuvable"})
     return res
 
 
@@ -60,8 +64,13 @@ def construire_paquet(chemin: str | Path, client_id: int, mission_id: int, confi
     alertes = []
     if ocr and o.get("actif", True):
         try:
+            relecture = o.get("tessdata_lignes")
+            if relecture and not all((Path(relecture) / f"{l}.traineddata").is_file() for l in o["langues"]):
+                alertes.append(f"Modèles de relecture absents de {relecture} : modèles de l'installation utilisés.")
+                relecture = None
             moteur = MoteurTesseract(langues="+".join(o["langues"]), chemin=o.get("chemin"),
-                                     tessdata=o.get("tessdata"), delai_s=o.get("delai_page_s", 120))
+                                     tessdata=o.get("tessdata"), delai_s=o.get("delai_page_s", 120),
+                                     tessdata_lignes=relecture)
             manquantes = set(o["langues"]) - set(moteur.langues_installees())
             if manquantes:
                 alertes.append(f"Langues OCR non installées : {', '.join(sorted(manquantes))}")

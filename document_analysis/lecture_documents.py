@@ -20,7 +20,6 @@ EXT_IMAGES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 MIN_CARACTERES_PAGE = 40           # sous ce seuil, la page est considérée comme scannée
 SEUIL_COUVERTURE_SCAN = 0.5        # images couvrant plus de la moitié de la page : page scannée
 SEUIL_INCERTAIN = 0.60             # confiance OCR sous laquelle une ligne est « incertain »
-SEUIL_ENCRE_NON_LUE = 0.20         # au-delà, alerte « zone non lue » sur la page
 
 ARABE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
 LATIN = re.compile(r"[A-Za-zÀ-ÿ]")
@@ -88,6 +87,7 @@ def detecter_langue(texte: str) -> str:
 
 def nettoyer(texte: str) -> str:
     texte = unicodedata.normalize("NFC", texte).replace("\u00a0", " ").replace("\u202f", " ")
+    texte = re.sub("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", texte)   # marques de sens d'écriture
     return re.sub(r"[ \t]+", " ", texte).strip()
 
 
@@ -203,9 +203,10 @@ class LecteurDocuments:
         res = self.moteur.lire_image(image, dpi_source=dpi, multi_lectures=self.multi_lectures)
         for l in res.lignes:
             self._seg(doc, page, l.texte, l.confiance, "ocr", l.bbox)
-        if res.part_non_lue > SEUIL_ENCRE_NON_LUE:
-            doc.alertes.append(f"Page {page} : {res.part_non_lue:.0%} de l'encre est hors des lignes lues "
-                               "(zone non lue, tableau, logo ou cachet) : relire la page d'origine.")
+        if res.lignes_non_lues:
+            n = res.lignes_non_lues
+            doc.alertes.append(f"Page {page} : {n} ligne{'s' if n > 1 else ''} de texte probablement non "
+                               f"lue{'s' if n > 1 else ''} : relire la page d'origine.")
         if res.confiance_moyenne and res.confiance_moyenne < self.seuil_incertain:
             doc.alertes.append(f"Page {page} : lecture OCR peu sûre ({res.confiance_moyenne:.0%}), "
                                "vérifier la qualité du scan (300 dpi conseillés).")

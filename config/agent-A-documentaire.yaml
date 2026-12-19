@@ -23,6 +23,7 @@ outils:
     moteur: tesseract                          # Tesseract 5.5.3 (UB Mannheim), installeur vérifié le 19/12/2026
     chemin: null                               # null : TESSERACT_CMD, PATH, puis C:\Program Files\Tesseract-OCR
     tessdata: null                             # null : dossier tessdata de l'installation
+    tessdata_lignes: C:\IA\modeles\tesseract   # modèles « best », pour relire les lignes difficiles une à une
     langues: [fra, ara, eng]                   # fichiers fra/ara/eng.traineddata requis (voir INSTALLATION-OCR.md)
     dpi_rendu: 300                             # rendu des pages PDF scannées avant OCR
     multi_lectures: true                        # brute + prétraitée, 2 mises en page ; la plus sûre est gardée

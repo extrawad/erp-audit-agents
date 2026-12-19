@@ -18,13 +18,18 @@ Dans l'ordre : `outils.ocr.chemin` dans `config/agent-A-documentaire.yaml`, la v
 bibliothèque intermédiaire (pytesseract) n'est nécessaire : l'agent appelle l'exécutable et lit
 sa sortie TSV (mot, position, confiance). Tesseract ne fait aucun appel réseau.
 
-## Amélioration facultative de la précision
+## Modèles « best » pour relire les lignes difficiles
 
-Les modèles « best » (dépôt officiel `tesseract-ocr/tessdata_best`) sont plus précis, surtout en
-arabe, mais 3 à 10 fois plus lents. Pour les essayer sans toucher à l'installation : copier
-`fra`, `ara`, `eng` `.traineddata` best dans `C:\IA\modeles\tesseract`, puis renseigner
-`tessdata: C:\IA\modeles\tesseract` (ou `TESSDATA_PREFIX`). Leur empreinte est inscrite dans
-chaque paquet (champ `modeles`).
+Dossier `C:\IA\modeles\tesseract` (réglage `outils.ocr.tessdata_lignes`), fichiers du dépôt officiel
+`tesseract-ocr/tessdata_best`, commit `e12c65a915945e4c28e237a9b52bc4a8f39a0cec`. Empreintes SHA-256 :
+
+- `ara` : `ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896`
+- `fra` : `907743d98915c91a3906dfbf6e48b97598346698fe53aaa797e1a064ffcac913`
+- `eng` : `8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba`
+
+Les pages sont lues avec les modèles « fast » : sur les tableaux de montants, « best » n'était pas
+meilleur et prenait plus de temps. « best » sert à relire une à une les lignes peu sûres ou sautées.
+Si le dossier manque, l'agent le signale et utilise les modèles de l'installation.
 
 ## Dépendances Python de l'agent
 

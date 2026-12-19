@@ -68,7 +68,12 @@ class PreRemplisseur:
                 etiquettes = sorted(regle.get("etiquettes", []), key=len, reverse=True)
                 self._compiles[(domaine, champ)] = {
                     "etiquettes": [(e, re.compile(_motif_etiquette(e))) for e in etiquettes],
-                    "format": re.compile(regle["format"], re.I) if regle.get("format") else None,
+                    "format": re.compile(regle["format"], 0 if regle.get("casse_stricte") else re.I)
+                    if regle.get("format") else None,
+                    "motifs": [re.compile(_plier_motif(m)) for m in regle.get("motifs", [])],
+                    "motifs_tete": [re.compile(_plier_motif(m)) for m in regle.get("motifs_tete", [])],
+                    "liste": bool(regle.get("liste")),
+                    "type": regle.get("type"),
                     "valeurs": [(v, re.compile(_motif_etiquette(v))) for v in
                                 sorted(regle.get("valeurs", []), key=len, reverse=True)],
                 }
@@ -88,6 +93,8 @@ class PreRemplisseur:
             sans_sep = FIN_SANS_SEP.search(plier(etiquette))
             if sep and debut_ok:
                 debut_val, base = m.end() + sep.end(), 0.9
+            elif sans_sep and not reste.strip():
+                return ("", seg.texte, 0.75)          # « arrêtés au » : la date est à la ligne suivante
             elif sans_sep and reste[:1].isspace():
                 debut_val, base = m.end() + (len(reste) - len(reste.lstrip())), 0.75
             elif debut_ok and reste[:1].isspace() and len(plier(etiquette)) >= 8:
@@ -108,6 +115,10 @@ class PreRemplisseur:
         candidats: dict[tuple, list[dict]] = defaultdict(list)
         segs = doc.segments
         plies = [plier(s.texte) for s in segs]
+        rang, n = {}, defaultdict(int)                # position de chaque segment dans sa page
+        for s in segs:
+            rang[s.id] = n[s.page]
+            n[s.page] += 1
         for (domaine, champ), regle in self._compiles.items():
             fmt = regle["format"]
             for i, seg in enumerate(segs):
@@ -125,10 +136,12 @@ class PreRemplisseur:
                     if not valeur:
                         continue
                     if fmt:                            # la valeur doit avoir le format attendu
+                        if regle["type"] == "identifiant":
+                            valeur = _decoller_cases(valeur)
                         mf = fmt.search(valeur)
                         if not mf:
                             continue
-                        valeur = mf.group(0).strip()
+                        valeur = _normaliser(mf.group(0).strip(), regle["type"])
                     if regle["valeurs"] and not fmt:  # valeur fermée : normaliser si reconnue
                         for v, mv in regle["valeurs"]:
                             if mv.search(plier(valeur)):
@@ -138,6 +151,21 @@ class PreRemplisseur:
                         continue
                     candidats[(domaine, champ)].append(self._prop(
                         domaine, champ, valeur, sources, extrait, seg, base, "regle"))
+                    trouve = True
+                    break
+                motifs = regle["motifs"] + (regle["motifs_tete"] if rang[seg.id] < 4 else [])
+                for motif in motifs if not trouve else []:    # tournure propre au champ
+                    m = motif.search(plie)
+                    if not m:
+                        continue
+                    valeur = seg.texte[m.start("v"):m.end("v")].strip(" .;,:-–|")
+                    if regle["type"] == "nom" and not _est_un_nom(valeur):
+                        continue
+                    valeur = _normaliser(valeur, regle["type"])
+                    if _trop_generique(valeur):
+                        continue
+                    candidats[(domaine, champ)].append(self._prop(
+                        domaine, champ, valeur[:MAX_VALEUR], [seg.id], seg.texte, seg, 0.75, "regle"))
                     trouve = True
                     break
                 if not trouve and regle["valeurs"]:   # valeur caractéristique sans étiquette
@@ -151,7 +179,18 @@ class PreRemplisseur:
                     if mf:
                         candidats[(domaine, champ)].append(self._prop(
                             domaine, champ, mf.group(0).strip(), [seg.id], seg.texte, seg, 0.6, "regle"))
-        return _consolider(candidats)
+        listes = []
+        for (domaine, champ), regle in self._compiles.items():
+            if regle["liste"] and (domaine, champ) in candidats:   # une ligne par personne : une seule proposition
+                props = candidats.pop((domaine, champ))
+                listes.append({**props[0], "valeur": " ; ".join(p["valeur"] for p in props),
+                               "sources": _uniq_str([s for p in props for s in p["sources"]]),
+                               "extrait": " / ".join(p["extrait"] for p in props)[:400],
+                               "confiance": round(sum(p["confiance"] for p in props) / len(props), 3),
+                               "occurrences": len(props)})
+        _recouper_capital(candidats.get(("client", "capital_social"), []))
+        _recouper_exercice(candidats.get(("mission", "exercice"), []))
+        return _consolider(candidats) + listes
 
     @staticmethod
     def _prop(domaine, champ, valeur, sources, extrait, seg: Segment, base, methode) -> dict:
@@ -163,7 +202,10 @@ class PreRemplisseur:
     # ================================================================== cycles, risques, tests
     def detecter_cycles(self, doc: DocumentLu) -> list[dict]:
         props = []
-        plies = [(s, plier(s.texte)) for s in doc.segments]
+        # une rubrique d'états financiers (« Stocks », « Immobilisations ») existe dans tout bilan :
+        # elle ne dit rien du process, donc ces pages ne déclenchent aucun cycle
+        etats = _pages_etats_financiers(doc)
+        plies = [(s, plier(s.texte)) for s in doc.segments if s.page not in etats]
         for code, cycle in self.ref.get("cycles", {}).items():
             trouves: dict[str, list[Segment]] = defaultdict(list)
             for mot in cycle["mots_cles"]:
@@ -171,7 +213,8 @@ class PreRemplisseur:
                 for seg, plie in plies:
                     if motif.search(plie):
                         trouves[mot].append(seg)
-            if len(trouves) < cycle.get("seuil", 2):
+            distincts = {re.sub(r"s\b", "", plier(m)) for m in trouves}     # « stock » et « stocks » : un seul
+            if len(distincts) < cycle.get("seuil", 2):
                 continue
             segs = _uniques([s for liste in trouves.values() for s in liste])[:5]
             conf_cycle = round(min(0.45 + 0.08 * len(trouves), 0.85), 3)
@@ -216,6 +259,114 @@ class PreRemplisseur:
 
 
 # ---------------------------------------------------------------------- outils
+def _plier_motif(motif: str) -> str:
+    """Met les lettres arabes d'un motif sous la même forme que le texte plié (أ -> ا, ئ -> ي)."""
+    return "".join(plier(c) if "\u0600" <= c <= "\u06ff" else c for c in motif)
+
+
+def _decoller_cases(valeur: str) -> str:
+    """« 1 2 3 4 5 6 7 A » (un caractère par case) -> « 1234567A »."""
+    return re.sub(r"(?<!\S)(?:[0-9A-Z]\s+){7,}[0-9A-Z](?!\S)", lambda m: re.sub(r"\s+", "", m.group(0)), valeur)
+
+
+def _normaliser(valeur: str, type_champ: str | None) -> str:
+    if type_champ == "identifiant":       # en arabe, la lettre est souvent lue avant les chiffres
+        m = re.fullmatch(r"([A-Z])\s*(\d{7})", valeur)
+        if m:
+            return m.group(2) + m.group(1)
+        m = re.fullmatch(r"(\d{7})\s*([A-Z])", valeur)
+        return m.group(1) + m.group(2) if m else valeur
+    if type_champ == "montant":
+        return _premier_montant(valeur)
+    return valeur
+
+
+def _premier_montant(valeur: str) -> str:
+    """Deux colonnes collées (exercice N puis N-1) : ne garder que la première."""
+    m = re.match(r"\s*(\d{1,3}(?:[ .]\d{3})+)(?![\d,])", valeur)
+    if not m:
+        return valeur.strip()
+    groupes = re.split(r"[ .]", m.group(1))
+    reste = valeur[m.end():]
+    if re.match(r"\s+\d", reste):         # « 2 500 000 1 200 000 » : groupe court = nouveau montant
+        return m.group(1)
+    if len(groupes) >= 4 and len(groupes) % 2 == 0 and not groupes[len(groupes) // 2].startswith("0") \
+            and all(g.startswith("0") or i in (0, len(groupes) // 2) for i, g in enumerate(groupes)):
+        return " ".join(groupes[:len(groupes) // 2])
+    return valeur.strip()
+
+
+def _nombre(valeur: str) -> float | None:
+    m = re.search(r"\d[\d .]*(?:,\d+)?", valeur)
+    if not m:
+        return None
+    entier, _, dec = m.group(0).partition(",")
+    return float(re.sub(r"\D", "", entier) + ("." + dec if dec else ""))
+
+
+def _a_une_unite(valeur: str) -> bool:
+    return bool(re.search(r"(?i)\b(?:dt|tnd|dinars?|mdt|eur|mad|dh)\b|€|دينار", valeur))
+
+
+def _recouper_capital(props: list[dict]) -> None:
+    """Liasse en millimes et acte en dinars : même capital si le rapport est exactement 1 000.
+    Sans recoupement, une valeur lue sans unité est signalée à vérifier ; rien n'est converti."""
+    avec = [p for p in props if _a_une_unite(p["valeur"])]
+    for p in [p for p in props if not _a_une_unite(p["valeur"])]:
+        for q in avec:
+            a, b = _nombre(p["valeur"]), _nombre(q["valeur"])
+            if a and b and a == b * 1000:
+                q["unite"] = "dinars"
+                q["remarque"] = f"Concorde avec {p['valeur']} en millimes (page {p['page']})"
+                q["sources"] = _uniq_str(q["sources"] + p["sources"])
+                q["confiance"] = round(min(q["confiance"] + 0.1, 0.97), 3)
+                if p in props:
+                    props.remove(p)
+        if p in props:
+            p["remarque"] = "Unité non indiquée sur la ligne : vérifier s'il s'agit de dinars ou de millimes"
+
+
+def _recouper_exercice(props: list[dict]) -> None:
+    """« 2025 » et « 31/12/2025 » ne se contredisent pas : la date complète est gardée."""
+    def annee(p):
+        m = re.search(r"(?:19|20)\d{2}", p["valeur"])
+        if m:
+            return m.group(0)
+        m = re.search(r"[/.-](\d{2})$", p["valeur"])
+        return "20" + m.group(1) if m else None
+    dates = [p for p in props if not re.fullmatch(r"\d{4}", p["valeur"])]
+    for p in dates:
+        m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})", p["valeur"])
+        if m:
+            p["valeur"] = f"{int(m.group(1)):02d}/{int(m.group(2)):02d}/20{m.group(3)}"
+    for p in [p for p in props if re.fullmatch(r"\d{4}", p["valeur"])]:
+        d = next((d for d in dates if annee(d) == p["valeur"]), None)
+        if d:
+            p["valeur"], p["extrait"], p["page"] = d["valeur"], d["extrait"], d["page"]
+            p["sources"] = _uniq_str(d["sources"] + p["sources"])
+            p["origine_lecture"] = d["origine_lecture"]
+
+
+def _est_un_nom(valeur: str) -> bool:
+    return 2 <= len(valeur.split()) <= 6 and not re.search(r"\d", valeur)
+
+
+MONTANT = re.compile(r"(?<![\d/])\d{1,3}(?:[ .]\d{3})+(?!\d)")
+
+
+def _pages_etats_financiers(doc: DocumentLu) -> set[int]:
+    """Pages de bilan, d'état de résultat, etc. : beaucoup de lignes courtes portant des montants."""
+    par_page = defaultdict(int)
+    for s in doc.segments:
+        if len(s.texte) <= 140 and MONTANT.search(s.texte):
+            par_page[s.page] += 1
+    return {p for p, n in par_page.items() if n >= 6}
+
+
+def _ecriture(valeur: str) -> str:
+    return "ar" if re.search(r"[\u0600-\u06FF]", valeur) else "la"
+
+
 GENERIQUES = {"", "n/a", "na", "neant", "néant", "-", "/", "nom", "date", "oui", "non", "x"}
 
 
@@ -251,8 +402,10 @@ def _consolider(candidats: dict[tuple, list[dict]]) -> list[dict]:
                           "occurrences": len(g)})
         props.sort(key=lambda p: (-p["confiance"], -p["occurrences"]))
         props = props[:3]
-        if len(props) > 1:
-            for p in props:
+        # le même nom en arabe et en français n'est pas une contradiction
+        ecritures = [_ecriture(p["valeur"]) for p in props]
+        for p, e in zip(props, ecritures):
+            if ecritures.count(e) > 1 or (len(props) > 1 and p["champ"] != "denomination"):
                 p["conflit"] = True
         res.extend(props)
     return res

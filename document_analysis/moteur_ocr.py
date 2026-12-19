@@ -9,9 +9,11 @@ Amélioration de lecture par rapport à une lecture simple :
 1. Prétraitement de l'image : niveaux de gris, mise à l'échelle vers 300 dpi,
    contraste automatique, seuillage d'Otsu, réduction du bruit.
 2. Redressement : orientation détectée par Tesseract (OSD) puis rotation.
-3. Plusieurs lectures (image brute et image prétraitée, deux modes de mise en page)
-   et conservation de la meilleure selon la confiance moyenne des mots.
-4. Résultat par ligne avec la confiance de Tesseract : en dessous du seuil, la ligne
+3. Retrait des cadres de tableaux, puis plusieurs lectures (image brute et prétraitée,
+   modes de mise en page différents) comparées ligne par ligne.
+4. Repérage des lignes de texte qu'aucune lecture n'a vues, relues une à une ; celles qui
+   restent illisibles sont comptées et signalées.
+5. Résultat par ligne avec la confiance de Tesseract : en dessous du seuil, la ligne
    est marquée « incertain » ; rien n'est corrigé ou complété par le moteur.
 """
 from __future__ import annotations
@@ -26,7 +28,9 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageFilter, ImageOps
+from scipy import ndimage
 
 # Emplacements Windows habituels de l'installeur UB Mannheim, puis le PATH.
 CHEMINS_WINDOWS = (
@@ -55,7 +59,7 @@ class PageOCR:
     confiance_moyenne: float = 0.0
     variante: str = ""         # quelle lecture a été retenue
     rotation: int = 0
-    part_non_lue: float = 0.0  # part de l'encre de la page hors des lignes lues
+    lignes_non_lues: int = 0   # lignes de texte repérées sur l'image mais restées illisibles
 
     @property
     def texte(self) -> str:
@@ -76,20 +80,22 @@ def trouver_tesseract(chemin: str | None = None) -> str:
 
 class MoteurTesseract:
     def __init__(self, langues: str = "fra+ara+eng", chemin: str | None = None,
-                 tessdata: str | None = None, delai_s: int = 120):
+                 tessdata: str | None = None, delai_s: int = 120, tessdata_lignes: str | None = None):
         self.cmd = trouver_tesseract(chemin)
         self.langues = langues
         self.tessdata = tessdata or os.environ.get("TESSDATA_PREFIX")
+        # modèles utilisés pour relire une ligne isolée (« best », plus précis) ; à défaut, les mêmes
+        self.tessdata_lignes = tessdata_lignes or self.tessdata
         self.delai_s = delai_s
 
     # ------------------------------------------------------------------ appels
-    def _executer(self, image: Image.Image, args: list[str]) -> str:
+    def _executer(self, image: Image.Image, args: list[str], tessdata: str | None = None) -> str:
         with tempfile.TemporaryDirectory(prefix="ocr_") as tmp:
             src = Path(tmp) / "page.png"
             image.save(src, dpi=(DPI_CIBLE, DPI_CIBLE))
-            cmd = [self.cmd, str(src), "stdout", *args]
-            if self.tessdata:
-                cmd += ["--tessdata-dir", self.tessdata]
+            tessdata = tessdata or self.tessdata
+            # --tessdata-dir doit précéder les autres arguments, sinon Tesseract l'ignore
+            cmd = [self.cmd, str(src), "stdout", *(["--tessdata-dir", str(tessdata)] if tessdata else []), *args]
             env = dict(os.environ, OMP_THREAD_LIMIT=os.environ.get("OMP_THREAD_LIMIT", "4"))
             res = subprocess.run(cmd, capture_output=True, timeout=self.delai_s, env=env,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -119,9 +125,13 @@ class MoteurTesseract:
             return int(m.group(1)) % 360
         return 0
 
-    def _lire_tsv(self, image: Image.Image, psm: int, langues: str | None = None) -> list[LigneOCR]:
+    def _lire_tsv(self, image: Image.Image, psm: int, langues: str | None = None,
+                  tessdata: str | None = None) -> list[LigneOCR]:
+        # TSV demandé par paramètre : le fichier de configuration « tsv » n'existe pas dans un
+        # dossier de modèles séparé
         tsv = self._executer(image, ["-l", langues or self.langues, "--oem", "1", "--psm", str(psm),
-                                     "-c", "preserve_interword_spaces=1", "tsv"])
+                                     "-c", "preserve_interword_spaces=1",
+                                     "-c", "tessedit_create_tsv=1"], tessdata)
         lignes: dict[tuple, dict] = {}
         for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
             try:
@@ -136,6 +146,9 @@ class MoteurTesseract:
             cle = (int(row["page_num"]), int(row["block_num"]), int(row["par_num"]), int(row["line_num"]))
             x, y, w, h = (int(row[k]) for k in ("left", "top", "width", "height"))
             l = lignes.setdefault(cle, {"mots": [], "confs": [], "box": [x, y, x + w, y + h]})
+            # grand blanc avant un nombre : changement de colonne dans un tableau de montants
+            if l["mots"] and x - l["box"][2] > 2 * max(h, 20) and re.match(r"-?\(?\d", mot):
+                l["mots"].append("|")
             l["mots"].append(mot)
             l["confs"].append(conf)
             b = l["box"]
@@ -156,52 +169,135 @@ class MoteurTesseract:
         rotation = self.orientation(image)
         if rotation:
             image = image.rotate(-rotation, expand=True, fillcolor="white")
-        prete = pretraiter(image)
+        prete, brute = retirer_cadres(pretraiter(image), image.convert("L"))
 
+        # une lecture faite seulement de traits ou de ponctuation (reste de cadre) n'est pas une ligne
         lectures: list[tuple[str, list[LigneOCR]]] = []
         premiere = self._lire_tsv(prete, 3)
         lectures.append(("pretraitee_psm3", premiere))
-        langues = self.langues
+        installees = self.langues.split("+")
+        arabe = "ara" in installees and _part_arabe(" ".join(l.texte for l in premiere)) > 0.5
         if multi_lectures:
-            # page surtout en arabe : l'arabe passe en langue principale pour les lectures suivantes
-            texte = " ".join(l.texte for l in premiere)
-            if "ara" in self.langues.split("+") and _part_arabe(texte) > 0.5:
-                langues = "+".join(["ara"] + [l for l in self.langues.split("+") if l != "ara"])
-            for nom, img, psm in (("pretraitee_psm4", prete, 4), ("brute_psm3", image.convert("L"), 3),
+            # page arabe : l'arabe seul évite les mots latins parasites au milieu des lignes ; la
+            # première lecture, toutes langues, garde les vraies lignes en français
+            langues, suffixe = ("ara", "_ara") if arabe else (self.langues, "")
+            for nom, img, psm in (("pretraitee_psm4", prete, 4), ("brute_psm3", brute, 3),
                                   ("pretraitee_psm6", prete, 6)):
-                lectures.append((nom + ("_ara" if langues != self.langues else ""),
-                                 self._lire_tsv(img, psm, langues)))
+                lectures.append((nom + suffixe, self._lire_tsv(img, psm, langues)))
 
-        # Choix de la lecture principale : confiance x couverture. Une lecture très sûre mais qui
+        # Choix de la lecture principale : qualité x couverture. Une lecture très sûre mais qui
         # a sauté des lignes ne doit pas l'emporter sur une lecture complète.
         max_car = max((sum(len(l.texte) for l in ls) for _, ls in lectures), default=0) or 1
+
         def score(ls):
             total = sum(len(l.texte) for l in ls)
-            if not total:
-                return 0.0, 0.0
-            conf = sum(l.confiance * len(l.texte) for l in ls) / total
-            return conf * (total / max_car) ** 0.5, conf
-        lectures.sort(key=lambda x: score(x[1])[0], reverse=True)
+            return sum(qualite(l) * len(l.texte) for l in ls) / total * (total / max_car) ** 0.5 if total else 0.0
+        lectures = [(n, [l for l in ls if _est_du_texte(l)]) for n, ls in lectures]
+        lectures.sort(key=lambda x: score(x[1]), reverse=True)
         nom, retenues = lectures[0]
         retenues = list(retenues)
-        # Récupération : lignes lues par une autre lecture dans une zone que la principale a manquée
         ajouts = 0
         for _, ls in lectures[1:]:
             for l in ls:
-                if l.confiance >= 0.5 and len(l.texte) >= 3 and not any(_chevauche(l.bbox, r.bbox) for r in retenues):
-                    retenues.append(l)
-                    ajouts += 1
-        retenues.sort(key=lambda l: (l.bbox[1] // 15, l.bbox[0]))
-        conf = score(retenues)[1]
-        page = PageOCR(retenues, round(conf, 3), nom + (f"+{ajouts}_lignes_recuperees" if ajouts else ""), rotation)
-        page.part_non_lue = part_encre_non_lue(prete, retenues)
-        return page
+                memes = [k for k, r in enumerate(retenues) if _chevauche(l.bbox, r.bbox)]
+                if not memes:              # zone que la lecture principale a manquée
+                    if l.confiance >= 0.5 and len(l.texte) >= 3:
+                        retenues.append(l)
+                        ajouts += 1
+                elif len(memes) == 1 and _meilleure(l, retenues[memes[0]]):
+                    retenues[memes[0]] = l
+
+        non_lues = 0
+        if multi_lectures:
+            retenues, relues, non_lues = self._relire_lignes(prete, retenues, arabe)
+            ajouts += relues
+        retenues = ordonner(retenues)
+        total = sum(len(l.texte) for l in retenues)
+        conf = sum(l.confiance * len(l.texte) for l in retenues) / total if total else 0.0
+        return PageOCR(retenues, round(conf, 3), nom + (f"+{ajouts}_lignes_recuperees" if ajouts else ""),
+                       rotation, non_lues)
+
+    def _relire_lignes(self, prete: Image.Image, lignes: list[LigneOCR], arabe: bool):
+        """Relit une à une les lignes mal lues ou manquées ; retourne (lignes, ajouts, non lues)."""
+        lignes = list(lignes)
+        for k, l in enumerate(lignes):
+            if qualite(l) < SEUIL_RELECTURE and len(l.texte) >= 3 and 12 <= l.bbox[3] <= HAUTEUR_LIGNE_MAX:
+                relue = self._lire_ligne(prete, l.bbox, arabe or _part_arabe(l.texte) > 0.5)
+                if relue and _meilleure(relue, l, 0.65):
+                    lignes[k] = relue
+        ajouts = non_lues = 0
+        for bbox in lignes_sautees(prete, lignes):
+            relue = self._lire_ligne(prete, bbox, arabe)
+            if relue and relue.confiance >= 0.5 and _est_du_texte(relue):
+                lignes.append(relue)
+                ajouts += 1
+            else:
+                non_lues += 1
+        return lignes, ajouts, non_lues
+
+    def _lire_ligne(self, prete: Image.Image, bbox, arabe: bool) -> LigneOCR | None:
+        x, y, w, h = bbox
+        zone = prete.crop((max(x - 4, 0), max(y - 4, 0), x + w + 4, y + h + 4))
+        langues = "ara" if arabe else "+".join(l for l in self.langues.split("+") if l != "ara") or self.langues
+        modeles = [(self.tessdata, 0.0)]
+        if self.tessdata_lignes != self.tessdata:
+            modeles.append((self.tessdata_lignes, 0.05))   # à confiance voisine, le plus précis l'emporte
+        essais = []
+        for kashida in ((24, 14) if arabe else (None,)):
+            img = cadrer_ligne(zone, kashida)
+            if img is None:
+                return None
+            for tessdata, avantage in modeles:
+                mots = self._lire_tsv(img, 13, langues, tessdata)
+                if mots:
+                    texte = " ".join(m.texte for m in mots)
+                    conf = sum(m.confiance * len(m.texte) for m in mots) / sum(len(m.texte) for m in mots)
+                    ligne = LigneOCR(texte, round(conf, 3), tuple(bbox))
+                    essais.append((qualite(ligne) + avantage, ligne))
+        return max(essais, key=lambda e: e[0])[1] if essais else None
+
+
+# ---------------------------------------------------------------------- lignes
+SEUIL_RELECTURE = 0.82        # qualité sous laquelle une ligne est relue seule
+HAUTEUR_LIGNE_MAX = 110       # pixels à 300 dpi
 
 
 def _part_arabe(texte: str) -> float:
     ar = len(re.findall(r"[\u0600-\u06FF]", texte))
     la = len(re.findall(r"[A-Za-zÀ-ÿ]", texte))
     return ar / (ar + la) if ar + la else 0.0
+
+
+def qualite(l: LigneOCR) -> float:
+    """Confiance de Tesseract, diminuée quand des mots latins traînent dans une ligne arabe : c'est
+    presque toujours un mot arabe mal lu, que Tesseract note pourtant comme sûr. Une majuscule isolée
+    n'est pas pénalisée : c'est la lettre d'un identifiant."""
+    parasites = re.search(r"[A-Za-zÀ-ÿ]{2,}|(?<![A-Za-z])[a-z](?![A-Za-z])", l.texte)
+    return l.confiance - (0.2 if parasites and _part_arabe(l.texte) > 0.5 else 0.0)
+
+
+IDENTIFIANT = re.compile(r"\b\d{7}\s?[A-Z]\b|\b[A-Z][\s\u200e\u200f]*\d{7}\b")
+
+
+def _est_du_texte(l: LigneOCR) -> bool:
+    """Écarte les restes de cadre : presque aucun caractère sur une grande largeur."""
+    n = len(re.findall(r"\w", l.texte))
+    return n >= 1 and l.bbox[2] / n <= 120
+
+
+def _meilleure(a: LigneOCR, b: LigneOCR, longueur_min: float = 0.8) -> bool:
+    """a peut remplacer b : même zone, pas (beaucoup) plus courte, et nettement plus sûre.
+    Une lecture qui perd des chiffres ou la lettre d'un identifiant n'est jamais préférée."""
+    if len(re.findall(r"\d", a.texte)) < len(re.findall(r"\d", b.texte)) and b.confiance >= 0.6:
+        return False
+    ia, ib = bool(IDENTIFIANT.search(a.texte)), bool(IDENTIFIANT.search(b.texte))
+    if ib and not ia and b.confiance >= 0.6:
+        return False
+    if ia and not ib and a.confiance >= max(0.6, b.confiance - 0.05) and a.bbox[2] >= 0.85 * b.bbox[2]:
+        return True
+    la, lb = len(re.findall(r"\w", a.texte)), len(re.findall(r"\w", b.texte))
+    return (a.bbox[2] >= 0.85 * b.bbox[2] and a.bbox[3] <= 1.6 * max(b.bbox[3], 25)
+            and longueur_min * lb <= la <= 1.5 * lb + 3 and qualite(a) > qualite(b) + 0.02)
 
 
 def _chevauche(a, b, seuil: float = 0.3) -> bool:
@@ -213,19 +309,87 @@ def _chevauche(a, b, seuil: float = 0.3) -> bool:
     return ix * iy / petite > seuil
 
 
-def part_encre_non_lue(binaire: Image.Image, lignes: list[LigneOCR]) -> float:
-    """Part des pixels noirs de la page situés hors de toute ligne lue (marge de 6 px).
-    Une part élevée signale des zones que l'OCR n'a pas lues (ou un logo, un cachet, un tableau)."""
-    import numpy as np
+def ordonner(lignes: list[LigneOCR]) -> list[LigneOCR]:
+    """Ordre de lecture : rangées de haut en bas, puis de gauche à droite dans une rangée."""
+    rangees: list[list[LigneOCR]] = []
+    for l in sorted(lignes, key=lambda l: l.bbox[1] + l.bbox[3] / 2):
+        centre = l.bbox[1] + l.bbox[3] / 2
+        if rangees:
+            d = rangees[-1][0].bbox
+            if centre < d[1] + d[3] * 0.8 and d[3] <= HAUTEUR_LIGNE_MAX:
+                rangees[-1].append(l)
+                continue
+        rangees.append([l])
+    return [l for r in rangees for l in sorted(r, key=lambda l: l.bbox[0])]
+
+
+def cadrer_ligne(zone: Image.Image, kashida: int | None, marge: int = 4) -> Image.Image | None:
+    """Ligne isolée, cadrée au plus près de l'encre, espaces larges réduits. « kashida » : longueur
+    maximale gardée pour les traits d'allongement de l'arabe (عضــــو), qui font échouer l'OCR."""
+    noir = np.asarray(zone) < 128
+    if noir.sum() < 30:
+        return None
+    ys, xs = np.where(noir.any(1))[0], np.where(noir.any(0))[0]
+    noir = noir[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1]
+    encre = noir.sum(0)
+    haut = np.where(encre > 0, noir.shape[0] - noir[::-1].argmax(0) - noir.argmax(0), 0)
+    garder = np.ones(noir.shape[1], bool)
+    vide = trait = 0
+    for x in range(noir.shape[1]):
+        vide = vide + 1 if encre[x] == 0 else 0
+        trait = trait + 1 if 0 < haut[x] <= 11 else 0
+        garder[x] = vide <= (90 if kashida is None else 45) and (kashida is None or trait <= kashida)
+    noir = np.pad(noir[:, garder], marge)
+    return Image.fromarray(np.where(noir, 0, 255).astype("uint8"))
+
+
+def lignes_sautees(prete: Image.Image, lignes: list[LigneOCR]) -> list[tuple[int, int, int, int]]:
+    """Zones qui ressemblent à une ligne de texte (suite de caractères de taille voisine, alignés)
+    et qu'aucune ligne lue ne couvre. Les codes QR, cachets, signatures et bandeaux tramés n'ont pas
+    cette forme et sont ignorés."""
+    noir = np.asarray(prete) < 128
+    etiq, _ = ndimage.label(noir, np.ones((3, 3)))
+    boites = [(s[1].start, s[0].start, s[1].stop - s[1].start, s[0].stop - s[0].start)
+              for s in ndimage.find_objects(etiq)]
+    blocs, _ = ndimage.label(ndimage.binary_closing(noir, np.ones((13, 13))))
+    qr = []
+    for s in ndimage.find_objects(blocs):
+        h, w = s[0].stop - s[0].start, s[1].stop - s[1].start
+        if min(h, w) > 120 and 0.75 < w / h < 1.33 and noir[s].mean() > 0.3:
+            qr.append((s[1].start, s[0].start, w, h))
+
+    def dans(b, zones, marge=6):
+        cx, cy = b[0] + b[2] / 2, b[1] + b[3] / 2
+        return any(x - marge <= cx <= x + w + marge and y - marge <= cy <= y + h + marge for x, y, w, h in zones)
+    lues = [l.bbox for l in lignes]
+    car = [b for b in boites if 14 <= b[3] <= 75 and 4 <= b[2] <= 600 and not dans(b, lues) and not dans(b, qr)]
+    rangees: list[list] = []
+    for b in sorted(car, key=lambda b: b[1] + b[3] / 2):
+        centre = b[1] + b[3] / 2
+        if rangees and centre - np.mean([c[1] + c[3] / 2 for c in rangees[-1]]) < 20:
+            rangees[-1].append(b)
+        else:
+            rangees.append([b])
+    res = []
+    for r in rangees:
+        x0, y0 = min(b[0] for b in r), min(b[1] for b in r)
+        x1, y1 = max(b[0] + b[2] for b in r), max(b[1] + b[3] for b in r)
+        if len(r) >= 4 and x1 - x0 >= 120 and y1 - y0 <= HAUTEUR_LIGNE_MAX \
+                and sum(b[2] for b in r) >= 0.2 * (x1 - x0):
+            res.append((x0, y0, x1 - x0, y1 - y0))
+    return res
+
+
+def retirer_cadres(binaire: Image.Image, gris: Image.Image) -> tuple[Image.Image, Image.Image]:
+    """Efface les longs traits droits (cadres de tableaux) de l'image binaire et de l'image en gris :
+    Tesseract les lit comme « | », « ] » ou « } » et déforme le chiffre voisin."""
     noir = np.asarray(binaire) < 128
-    total = int(noir.sum())
-    if total == 0:
-        return 0.0
-    masque = np.zeros_like(noir)
-    for l in lignes:
-        x, y, w, h = l.bbox
-        masque[max(y - 6, 0):y + h + 6, max(x - 6, 0):x + w + 6] = True
-    return round(float((noir & ~masque).sum()) / total, 3)
+    traits = ndimage.binary_opening(noir, np.ones((160, 1))) | ndimage.binary_opening(noir, np.ones((1, 320)))
+    if not traits.any():
+        return binaire, gris
+    bords = ndimage.binary_dilation(traits, np.ones((5, 5)))
+    return (Image.fromarray(np.where(noir & ~traits, 0, 255).astype("uint8")),
+            Image.fromarray(np.where(bords, 255, np.asarray(gris)).astype("uint8")))
 
 
 # ---------------------------------------------------------------------- images

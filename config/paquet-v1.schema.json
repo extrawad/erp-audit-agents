@@ -361,6 +361,14 @@
           },
           "modele": {
             "type": "string"
+          },
+          "unite": {
+            "type": "string",
+            "description": "Unité d'un montant quand elle est établie par le document (dinars, millimes)"
+          },
+          "remarque": {
+            "type": "string",
+            "description": "Point à vérifier ou recoupement trouvé dans le document"
           }
         }
       }

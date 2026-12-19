@@ -155,3 +155,57 @@ def test_scan_avec_cachet_texte_passe_par_ocr(tmp_path):
     assert p["qualite"]["segments_ocr"] > 10
     assert any("signe" in s["texte"].lower() for s in p["transcription"])   # cachet lu (natif ou OCR)
     assert ("client", "denomination") in _valeurs(p["pre_remplissage"])
+
+
+def _proposer(tmp_path, lignes):
+    f = tmp_path / "essai.txt"
+    f.write_text("\n".join(lignes), encoding="utf-8")
+    return PreRemplisseur().proposer(LecteurDocuments(None).lire(f))
+
+
+def test_identifiant_avec_lettre_obligatoire(tmp_path):
+    v = _valeurs(_proposer(tmp_path, ["المعرف الوحيد 12345670"]))
+    assert ("client", "registre_commerce") not in v and ("client", "matricule_fiscal") not in v
+    v = _valeurs(_proposer(tmp_path, ["معرفها الوحيد عدد B 1234567 على إثر استدعاء",
+                                      "Matricule fiscal : 1 2 3 4 5 6 7 B"]))
+    assert v[("client", "registre_commerce")] == "1234567B"
+    assert v[("client", "matricule_fiscal")] == "1234567B"
+
+
+def test_liasse_deux_colonnes(tmp_path):
+    bilan = ["STE EXEMPLE FICTIF", "ETATS FINANCIERS ARRETES AU", "31/12/2025",
+             "CAPITAL SOCIAL 250 000 000 250 000 000", "STOCKS 12 000 000 11 000 000",
+             "Variation de stock 1 000 000 900 000", "Inventaire 12 000 000 11 000 000",
+             "Fournisseurs 5 000 000 4 000 000", "Clients 7 000 000 6 000 000", "Total 24 000 000 21 000 000"]
+    props = _proposer(tmp_path, bilan)
+    v = _valeurs(props)
+    assert v[("client", "denomination")] == "STE EXEMPLE FICTIF"
+    assert v[("client", "capital_social")] == "250 000 000"
+    assert v[("mission", "exercice")] == "31/12/2025"
+    assert not {"process", "risque", "test"} & {p["domaine"] for p in props}
+    capital = [p for p in _proposer(tmp_path, bilan + ["شركة رأسمالها 250.000 دينار"]) if p["champ"] == "capital_social"]
+    assert len(capital) == 1 and capital[0]["unite"] == "dinars"
+
+
+def test_pv_en_arabe(tmp_path):
+    v = _valeurs(_proposer(tmp_path, [
+        "لمجلس إدارة بنك المثال", "المنعقد يوم الأربعاء 15 سبتمبر 2021", "- سمير المثالي : رئيس المجلس",
+        "- منى التجريبي : عضوة", "- كمال النموذجي 7 اعضو",   # deux-points mal lus par l'OCR
+        "- نبيل الافتراضي : مراقب الحسابات",
+        "وافق المجلس على اقتراح تعيين مديرة عامة وذلك بتعيين السيدة منى التجريبي خلفا للسيد"]))
+    assert v[("client", "denomination")] == "بنك المثال"
+    assert v[("client", "dirigeant")] == "منى التجريبي"
+    assert v[("mission", "commissaire_aux_comptes")] == "نبيل الافتراضي"
+    assert v[("organisation", "date_reunion")] == "15 سبتمبر 2021"
+    assert v[("organisation", "membres_conseil")] == "منى التجريبي ; كمال النموذجي"
+
+
+def test_ligne_sautee_reperee(tmp_path):
+    from document_analysis.moteur_ocr import LigneOCR, lignes_sautees
+    img = Image.new("L", (1600, 400), 255)
+    d = ImageDraw.Draw(img)
+    for y in (50, 150, 250):
+        d.text((100, y), "Ligne fictive numero 12345", fill=0, font=_police(44))
+    lues = [LigneOCR("a", 0.9, (90, y, 800, 60)) for y in (45, 245)]
+    trouvees = lignes_sautees(img, lues)
+    assert len(trouvees) == 1 and 140 < trouvees[0][1] < 210
