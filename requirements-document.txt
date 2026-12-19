@@ -1,0 +1,9 @@
+# Agent A documentaire (lecture OCR et pré-remplissage)
+pdfplumber>=0.11
+pypdfium2>=4.30
+Pillow>=10.0
+python-docx>=1.1
+openpyxl>=3.1
+PyYAML>=6.0
+jsonschema>=4.21
+pytest>=8.0

@@ -1,0 +1,64 @@
+# Agent A documentaire – lecture OCR et pré-remplissage (brouillon, 19/12/2026)
+# Même structure que modele-agent.yaml, plus les sections propres à l'agent : ocr, pre_remplissage.
+identite:
+  code: A
+  nom: Agent documentaire (lecture OCR et pré-remplissage)
+  version: 0.1.0
+  mission: >
+    Lire un document (PDF numérique ou scanné, image, Word, Excel) en conservant page, ligne et
+    confiance, puis proposer les informations du client, de la mission, de l'organisation, des
+    process, des risques et des tests, chacune liée à son extrait. Ne jamais compléter un texte illisible.
+entrees:
+  types: [application/pdf, image/png, image/jpeg, image/tiff, image/bmp,
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document,
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, text/plain]
+  taille_max_mo: 200
+  pages_max: 500
+langues:
+  acceptees: [fr, ar, en]
+  detection: par_segment
+outils:
+  ocr:
+    actif: true
+    moteur: tesseract                          # Tesseract 5.5.3 (UB Mannheim), installeur vérifié le 19/12/2026
+    chemin: null                               # null : TESSERACT_CMD, PATH, puis C:\Program Files\Tesseract-OCR
+    tessdata: null                             # null : dossier tessdata de l'installation
+    langues: [fra, ara, eng]                   # fichiers fra/ara/eng.traineddata requis (voir INSTALLATION-OCR.md)
+    dpi_rendu: 300                             # rendu des pages PDF scannées avant OCR
+    multi_lectures: true                        # brute + prétraitée, 2 mises en page ; la plus sûre est gardée
+    delai_page_s: 120
+  modele_langage:                              # complément facultatif, local uniquement
+    actif: false
+    nom: qwen3:8b
+    url: http://127.0.0.1:11434
+modeles:                                       # empreintes inscrites dans chaque paquet (champ modeles)
+  - role: ocr_installeur
+    nom: tesseract-ocr-w64-setup-5.5.3.20260724.exe
+    sha256: "bee9e3434bd94fd65387d9be28cd467a41f61b1275383b55b0f59a1331270ae4"
+pre_remplissage:
+  referentiel: knowledge_base/referentiel_pre_remplissage.yaml
+  domaines: [client, mission, organisation, process, risque, test]
+  confiance_min: 0.2                           # sous ce seuil, la proposition n'est pas versée
+regles:
+  - Le texte natif d'un PDF ou d'un Word est toujours préféré à l'OCR ; l'OCR ne sert qu'aux pages sans texte.
+  - Une ligne OCR sous le seuil de confiance est marquée « incertain », jamais corrigée par le moteur.
+  - Chaque proposition cite au moins un segment et son extrait ; sans extrait, elle est supprimée.
+  - Plusieurs valeurs différentes pour un même champ sont toutes proposées et marquées « conflit ».
+  - Les risques et tests issus du référentiel restent des suggestions à confirmer par l'auditeur.
+sortie:
+  format: paquet_v1
+  sections: [transcription, pre_remplissage]
+controle_qualite:
+  seuil_confiance_segment: 0.6
+  verifications: [chaque_proposition_a_une_source, pages_lues_egal_pages_document]
+tracabilite:
+  journaliser: [debut, fin, modeles_utilises, duree_calcul, utilisateur, corrections]
+erreurs:
+  reprise_apres_arret: oui                     # page par page
+  echec: statut « Échec » avec message lisible, fichier source conservé
+hors_ligne:
+  obligatoire: oui
+  reseau: interdit                             # Tesseract ne fait aucun appel réseau ; modèle de langage en 127.0.0.1 seulement
+ressources:
+  file: legere                                 # OCR sur processeur, n'occupe pas la place « modèle lourd »
+  memoire_max_go: 2
