@@ -124,3 +124,34 @@ def test_ocr_scan_vers_paquet(tmp_path):
     trouves = sum(1 for cle, attendu in ATTENDUS.items()
                   if cle in v and attendu.lower().replace(" ", "") in v[cle].lower().replace(" ", ""))
     assert trouves >= 6, v
+
+
+def test_valeurs_coupees_et_faux_risques(tmp_path):
+    f = tmp_path / "ligne.txt"
+    f.write_text("Dénomination : ACC. Exercice clos le 31 décembre 2025. Associé responsable : STE 4A\n"
+                 "Raison sociale : SOCIETE X SARL   Capital social : 1 000 000\n"
+                 "Réserve légale 296 333 398 120 000 sous réserve de la créance\n", encoding="utf-8")
+    props = PreRemplisseur().proposer(LecteurDocuments(None).lire(f))
+    v = {(p["domaine"], p["champ"], p["valeur"]) for p in props}
+    assert ("client", "denomination", "ACC") in v
+    assert ("mission", "exercice", "31 décembre 2025") in v
+    assert ("client", "capital_social", "1 000 000") in v
+    assert not [p for p in props if p["domaine"] == "risque"]
+
+
+@pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract non installé")
+def test_scan_avec_cachet_texte_passe_par_ocr(tmp_path):
+    """Page scannée portant un cachet de signature électronique en texte (cas des EBILAN)."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    img = scan_fictif(tmp_path / "scan.png")
+    pdf = tmp_path / "scan_cachet.pdf"
+    c = canvas.Canvas(str(pdf), pagesize=A4)
+    c.drawImage(str(img), 0, 0, width=A4[0], height=A4[1])
+    c.setFont("Helvetica", 7)
+    c.drawString(30, 20, "Document signe electroniquement par EXEMPLE le 01/01/2026 - empreinte 0123456789abcdef")
+    c.save()
+    p = construire_paquet(pdf, 1, 2, charger_config())
+    assert p["qualite"]["segments_ocr"] > 10
+    assert any("signe" in s["texte"].lower() for s in p["transcription"])   # cachet lu (natif ou OCR)
+    assert ("client", "denomination") in _valeurs(p["pre_remplissage"])

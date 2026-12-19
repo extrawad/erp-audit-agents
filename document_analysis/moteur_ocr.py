@@ -55,6 +55,7 @@ class PageOCR:
     confiance_moyenne: float = 0.0
     variante: str = ""         # quelle lecture a été retenue
     rotation: int = 0
+    part_non_lue: float = 0.0  # part de l'encre de la page hors des lignes lues
 
     @property
     def texte(self) -> str:
@@ -118,8 +119,8 @@ class MoteurTesseract:
             return int(m.group(1)) % 360
         return 0
 
-    def _lire_tsv(self, image: Image.Image, psm: int) -> list[LigneOCR]:
-        tsv = self._executer(image, ["-l", self.langues, "--oem", "1", "--psm", str(psm),
+    def _lire_tsv(self, image: Image.Image, psm: int, langues: str | None = None) -> list[LigneOCR]:
+        tsv = self._executer(image, ["-l", langues or self.langues, "--oem", "1", "--psm", str(psm),
                                      "-c", "preserve_interword_spaces=1", "tsv"])
         lignes: dict[tuple, dict] = {}
         for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
@@ -155,23 +156,76 @@ class MoteurTesseract:
         rotation = self.orientation(image)
         if rotation:
             image = image.rotate(-rotation, expand=True, fillcolor="white")
+        prete = pretraiter(image)
 
-        variantes = [("pretraitee_psm3", pretraiter(image), 3)]
+        lectures: list[tuple[str, list[LigneOCR]]] = []
+        premiere = self._lire_tsv(prete, 3)
+        lectures.append(("pretraitee_psm3", premiere))
+        langues = self.langues
         if multi_lectures:
-            variantes += [("brute_psm3", image.convert("L"), 3), ("pretraitee_psm6", variantes[0][1], 6)]
-        meilleure = PageOCR(rotation=rotation)
-        for nom, img, psm in variantes:
-            lignes = self._lire_tsv(img, psm)
-            if not lignes:
-                continue
-            # confiance pondérée par la longueur : une ligne longue et sûre compte plus
-            total = sum(len(l.texte) for l in lignes)
-            conf = sum(l.confiance * len(l.texte) for l in lignes) / total if total else 0
-            if conf > meilleure.confiance_moyenne:
-                meilleure = PageOCR(lignes, round(conf, 3), nom, rotation)
-            if conf >= 0.92:      # lecture déjà très sûre : inutile d'essayer les autres
-                break
-        return meilleure
+            # page surtout en arabe : l'arabe passe en langue principale pour les lectures suivantes
+            texte = " ".join(l.texte for l in premiere)
+            if "ara" in self.langues.split("+") and _part_arabe(texte) > 0.5:
+                langues = "+".join(["ara"] + [l for l in self.langues.split("+") if l != "ara"])
+            for nom, img, psm in (("pretraitee_psm4", prete, 4), ("brute_psm3", image.convert("L"), 3),
+                                  ("pretraitee_psm6", prete, 6)):
+                lectures.append((nom + ("_ara" if langues != self.langues else ""),
+                                 self._lire_tsv(img, psm, langues)))
+
+        # Choix de la lecture principale : confiance x couverture. Une lecture très sûre mais qui
+        # a sauté des lignes ne doit pas l'emporter sur une lecture complète.
+        max_car = max((sum(len(l.texte) for l in ls) for _, ls in lectures), default=0) or 1
+        def score(ls):
+            total = sum(len(l.texte) for l in ls)
+            if not total:
+                return 0.0, 0.0
+            conf = sum(l.confiance * len(l.texte) for l in ls) / total
+            return conf * (total / max_car) ** 0.5, conf
+        lectures.sort(key=lambda x: score(x[1])[0], reverse=True)
+        nom, retenues = lectures[0]
+        retenues = list(retenues)
+        # Récupération : lignes lues par une autre lecture dans une zone que la principale a manquée
+        ajouts = 0
+        for _, ls in lectures[1:]:
+            for l in ls:
+                if l.confiance >= 0.5 and len(l.texte) >= 3 and not any(_chevauche(l.bbox, r.bbox) for r in retenues):
+                    retenues.append(l)
+                    ajouts += 1
+        retenues.sort(key=lambda l: (l.bbox[1] // 15, l.bbox[0]))
+        conf = score(retenues)[1]
+        page = PageOCR(retenues, round(conf, 3), nom + (f"+{ajouts}_lignes_recuperees" if ajouts else ""), rotation)
+        page.part_non_lue = part_encre_non_lue(prete, retenues)
+        return page
+
+
+def _part_arabe(texte: str) -> float:
+    ar = len(re.findall(r"[\u0600-\u06FF]", texte))
+    la = len(re.findall(r"[A-Za-zÀ-ÿ]", texte))
+    return ar / (ar + la) if ar + la else 0.0
+
+
+def _chevauche(a, b, seuil: float = 0.3) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    ix = max(0, min(ax + aw, bx + bw) - max(ax, bx))
+    iy = max(0, min(ay + ah, by + bh) - max(ay, by))
+    petite = min(aw * ah, bw * bh) or 1
+    return ix * iy / petite > seuil
+
+
+def part_encre_non_lue(binaire: Image.Image, lignes: list[LigneOCR]) -> float:
+    """Part des pixels noirs de la page situés hors de toute ligne lue (marge de 6 px).
+    Une part élevée signale des zones que l'OCR n'a pas lues (ou un logo, un cachet, un tableau)."""
+    import numpy as np
+    noir = np.asarray(binaire) < 128
+    total = int(noir.sum())
+    if total == 0:
+        return 0.0
+    masque = np.zeros_like(noir)
+    for l in lignes:
+        x, y, w, h = l.bbox
+        masque[max(y - 6, 0):y + h + 6, max(x - 6, 0):x + w + 6] = True
+    return round(float((noir & ~masque).sum()) / total, 3)
 
 
 # ---------------------------------------------------------------------- images

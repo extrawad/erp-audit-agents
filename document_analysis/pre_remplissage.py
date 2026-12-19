@@ -56,6 +56,13 @@ class PreRemplisseur:
     def __init__(self, referentiel: dict | None = None):
         self.ref = referentiel or charger_referentiel()
         self._compiles = {}
+        toutes = {e for champs in self.ref["champs"].values() for r in champs.values()
+                  for e in r.get("etiquettes", []) if len(e) >= 4}
+        # début d'un autre couple « étiquette : valeur » sur la même ligne : la valeur s'arrête avant
+        self._fin_valeur = re.compile(
+            r"(?:[.;,]\s+|\s{2,}|\s)(?:" + "|".join(_motif_etiquette(e) for e in sorted(toutes, key=len, reverse=True))
+            + r")(?:" + SEPARATEUR + r"|\s+(?:le|du|de|au)\s)"
+            + r"|\.\s+[a-z\u0600-\u06ff][^:.]{0,40}\s?:")
         for domaine, champs in self.ref["champs"].items():
             for champ, regle in champs.items():
                 etiquettes = sorted(regle.get("etiquettes", []), key=len, reverse=True)
@@ -70,8 +77,10 @@ class PreRemplisseur:
     def _valeur_apres(self, seg: Segment, plie: str, motif: re.Pattern, etiquette: str):
         """Cherche « étiquette : valeur » ; retourne (valeur, extrait, base_confiance) ou None."""
         for m in motif.finditer(plie):
-            debut_ok = m.start() == 0 or plie[:m.start()].rstrip().endswith(("|", ":", ";")) \
-                or not plie[:m.start()].strip()
+            avant = plie[:m.start()]
+            debut_ok = not avant.strip() or avant.rstrip().endswith(("|", ":", ";")) \
+                or avant.endswith(("  ", "\t")) or bool(re.search(r"[.;]\s+$", avant)) \
+                or bool(re.search(r"\S\s*[:：|]\s*\S", avant))   # couple précédent sur la même ligne
             reste = plie[m.end():]
             sep = re.match(SEPARATEUR, reste)
             # l'étiquette doit ouvrir la ligne ou la cellule (« Référentiel comptable : » ne doit pas
@@ -86,6 +95,9 @@ class PreRemplisseur:
             else:
                 continue
             brut = seg.texte[debut_val:]
+            fin = self._fin_valeur.search(plie[debut_val:])
+            if fin and fin.start() > 0:
+                brut = brut[:fin.start()]
             valeur = re.split(r"\s\|\s|\s{3,}", brut, maxsplit=1)[0].strip(" .;,:-–")
             if not valeur:
                 return ("", seg.texte, base)          # valeur peut-être à la ligne suivante
@@ -189,6 +201,8 @@ class PreRemplisseur:
         props = []
         for seg in doc.segments:
             if len(seg.texte) < 25 or seg.tableau:
+                continue
+            if len(re.findall(r"\d", seg.texte)) >= 9:   # ligne d'états financiers (montants)
                 continue
             plie = plier(seg.texte)
             if any(m.search(plie) for m in motifs):

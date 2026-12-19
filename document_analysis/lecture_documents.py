@@ -18,7 +18,9 @@ from PIL import Image
 
 EXT_IMAGES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 MIN_CARACTERES_PAGE = 40           # sous ce seuil, la page est considérée comme scannée
+SEUIL_COUVERTURE_SCAN = 0.5        # images couvrant plus de la moitié de la page : page scannée
 SEUIL_INCERTAIN = 0.60             # confiance OCR sous laquelle une ligne est « incertain »
+SEUIL_ENCRE_NON_LUE = 0.20         # au-delà, alerte « zone non lue » sur la page
 
 ARABE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
 LATIN = re.compile(r"[A-Za-zÀ-ÿ]")
@@ -89,6 +91,22 @@ def nettoyer(texte: str) -> str:
     return re.sub(r"[ \t]+", " ", texte).strip()
 
 
+def plier_simple(texte: str) -> str:
+    return re.sub(r"\s+", "", texte).lower()
+
+
+def couverture_images(page) -> float:
+    """Part de la surface de la page couverte par des images (union approchée, plafonnée à 1)."""
+    surface = float(page.width * page.height) or 1.0
+    total = 0.0
+    for im in page.images or []:
+        x0, x1 = max(im.get("x0", 0), 0), min(im.get("x1", 0), page.width)
+        y0, y1 = max(im.get("top", 0), 0), min(im.get("bottom", 0), page.height)
+        if x1 > x0 and y1 > y0:
+            total += (x1 - x0) * (y1 - y0)
+    return min(total / surface, 1.0)
+
+
 def texte_illisible(texte: str) -> bool:
     """Texte natif inexploitable : polices sans table Unicode (cid:xx) ou caractères de remplacement."""
     if not texte:
@@ -157,7 +175,8 @@ class LecteurDocuments:
             doc.pages = len(pdf.pages)
             for i, page in enumerate(pdf.pages, start=1):
                 natif = page.extract_text() or ""
-                if len(natif.strip()) >= MIN_CARACTERES_PAGE and not texte_illisible(natif):
+                scan = couverture_images(page) >= SEUIL_COUVERTURE_SCAN
+                if not scan and len(natif.strip()) >= MIN_CARACTERES_PAGE and not texte_illisible(natif):
                     for t in page.extract_tables() or []:
                         for row in t:
                             cellules = [nettoyer(c or "") for c in row]
@@ -171,12 +190,22 @@ class LecteurDocuments:
                     continue
                 image = pdf_img[i - 1].render(scale=self.dpi_rendu / 72).to_pil()
                 self._ocr_page(doc, i, image, self.dpi_rendu)
+                if scan and natif.strip():
+                    # page scannée portant un texte ajouté (cachet de signature électronique,
+                    # tampon) : ce texte natif est conservé à côté de l'OCR, jamais à sa place
+                    lus = {plier_simple(s.texte) for s in doc.segments if s.page == i}
+                    for ligne in natif.splitlines():
+                        if plier_simple(ligne) not in lus:
+                            self._seg(doc, i, ligne, 1.0, "texte_natif")
         pdf_img.close()
 
     def _ocr_page(self, doc: DocumentLu, page: int, image: Image.Image, dpi: float | None):
         res = self.moteur.lire_image(image, dpi_source=dpi, multi_lectures=self.multi_lectures)
         for l in res.lignes:
             self._seg(doc, page, l.texte, l.confiance, "ocr", l.bbox)
+        if res.part_non_lue > SEUIL_ENCRE_NON_LUE:
+            doc.alertes.append(f"Page {page} : {res.part_non_lue:.0%} de l'encre est hors des lignes lues "
+                               "(zone non lue, tableau, logo ou cachet) : relire la page d'origine.")
         if res.confiance_moyenne and res.confiance_moyenne < self.seuil_incertain:
             doc.alertes.append(f"Page {page} : lecture OCR peu sûre ({res.confiance_moyenne:.0%}), "
                                "vérifier la qualité du scan (300 dpi conseillés).")

@@ -17,21 +17,21 @@ champs:
       etiquettes: ["forme juridique", "forme sociale", "الشكل القانوني", "legal form"]
       valeurs: ["SA", "SARL", "SUARL", "SAS", "SNC", "SCS", "SCA", "GIE", "EURL", "société anonyme", "société à responsabilité limitée", "شركة خفية الاسم", "شركة ذات مسؤولية محدودة"]
     matricule_fiscal:
-      etiquettes: ["matricule fiscal", "identifiant fiscal", "MF", "code TVA", "المعرف الجبائي", "المعرّف الجبائي", "الرقم الجبائي", "tax id"]
+      etiquettes: ["matricule fiscal", "identifiant fiscal", "identifiant unique", "identifiant", "MF", "code TVA", "المعرف الجبائي", "المعرّف الجبائي", "الرقم الجبائي", "tax id"]
       # 7 chiffres, lettre clé, code TVA, catégorie, 3 chiffres (ex. 1234567A/M/000, 1234567/A/M/000)
       format: '\b\d{7}(?:\s?/?\s?[A-Z]){2,3}\s?/?\s?\d{3}\b|\b\d{7}\s?[A-Z]\b'
     registre_commerce:
-      etiquettes: ["registre de commerce", "registre du commerce", "RC", "RNE", "identifiant unique", "السجل التجاري", "المعرف الوحيد"]
+      etiquettes: ["registre de commerce", "registre du commerce", "RC", "RNE", "السجل التجاري", "المعرف الوحيد"]
     capital_social:
       etiquettes: ["capital social", "capital", "رأس المال", "share capital"]
-      format: '[\d][\d\s.,]*\s?(?:DT|TND|dinars?|MDT|EUR|€|MAD|DH|دينار)'
+      format: '\d[\d\s.,]*\d(?:\s?(?:DT|TND|dinars?|MDT|EUR|€|MAD|DH|دينار))?'
     siege_social:
       etiquettes: ["siège social", "adresse", "siège", "المقر الاجتماعي", "العنوان", "registered office", "address"]
     activite:
       etiquettes: ["activité principale", "activité", "objet social", "secteur", "النشاط", "الغرض الاجتماعي", "business"]
     date_creation:
       etiquettes: ["date de création", "date de constitution", "constituée le", "تاريخ التأسيس", "date of incorporation"]
-      format: '\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{1,2}\s+\w+\s+\d{4}\b'
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b'
     dirigeant:
       etiquettes: ["président directeur général", "PDG", "directeur général", "gérant", "représentant légal", "président du conseil", "المدير العام", "الرئيس المدير العام", "الوكيل", "managing director", "CEO"]
     telephone:
@@ -48,11 +48,11 @@ champs:
       etiquettes: ["nature de la mission", "objet de la mission", "type de mission", "mission", "طبيعة المهمة", "engagement"]
       valeurs: ["commissariat aux comptes", "audit légal", "audit contractuel", "revue limitée", "examen limité", "audit des comptes consolidés", "due diligence", "procédures convenues", "audit IFRS", "mission d'assistance", "مراقبة الحسابات", "تدقيق"]
     exercice:
-      etiquettes: ["exercice clos le", "exercice clos", "exercice", "période", "arrêté au", "السنة المالية", "financial year", "year ended"]
-      format: '\b(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2}\b'
+      etiquettes: ["exercice clos le", "exercice clos", "exercice du", "période du", "arrêté au", "arrêté le", "exercice", "période", "arrêté au", "السنة المالية", "financial year", "year ended"]
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b(?:19|20)\d{2}\b'
     date_nomination:
       etiquettes: ["date de nomination", "nommé par", "désigné par", "assemblée générale ordinaire du", "AGO du", "تاريخ التعيين", "appointed"]
-      format: '\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{1,2}\s+\w+\s+\d{4}\b'
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b'
     duree_mandat:
       etiquettes: ["durée du mandat", "mandat", "pour une durée de", "مدة النيابة", "term"]
     honoraires:
@@ -66,7 +66,7 @@ champs:
       valeurs: ["ISA", "normes internationales d'audit", "NEP", "ISRE 2410"]
     echeance:
       etiquettes: ["date limite", "date de remise", "échéance", "délai", "rapport à remettre", "الأجل", "deadline"]
-      format: '\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{1,2}\s+\w+\s+\d{4}\b'
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b'
     co_commissaire:
       etiquettes: ["co-commissaire", "cocommissaire", "commissaire aux comptes", "co-auditeur", "مراقب الحسابات"]
 
@@ -213,4 +213,4 @@ cycles:
 
 # Phrases qui signalent un risque ou une faiblesse dans le texte lui-même : la phrase entière
 # devient une proposition « risque » (méthode « regle »), liée à son segment.
-signaux_risque: ["risque", "faiblesse", "défaillance", "anomalie", "irrégularité", "non conforme", "absence de", "insuffisance", "retard", "fraude", "litige", "réserve", "incertitude", "continuité d'exploitation", "خطر", "مخاطر", "نقص", "risk", "weakness"]
+signaux_risque: ["risque", "faiblesse", "défaillance", "anomalie", "irrégularité", "non conforme", "absence de", "insuffisance", "retard", "fraude", "litige", "émet des réserves", "avec réserve", "sous réserve de", "incertitude", "continuité d'exploitation", "خطر", "مخاطر", "نقص", "risk", "weakness"]
