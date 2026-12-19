@@ -1,0 +1,261 @@
+# Référentiel de pré-remplissage de l'agent documentaire A (brouillon, 19/12/2026)
+# Sert à transformer le texte lu (natif ou OCR) en propositions « À valider » pour Audit-Book.
+# Aucune valeur n'est inventée : chaque proposition cite le segment et l'extrait d'où elle vient.
+# Les cycles, risques et tests ci-dessous sont un point de départ ; ils doivent être alignés
+# sur referentiel.json et normes.json d'Audit-Book en phase 9 (codes de tests de la bibliothèque).
+
+version: 0.1.0
+
+# ---------------------------------------------------------------- champs « étiquette : valeur »
+# Chaque champ est reconnu par une étiquette (FR, AR, EN) suivie de sa valeur sur la même ligne
+# ou dans la cellule voisine d'un tableau. « format » valide la valeur trouvée.
+# « motifs » : tournures sans étiquette (groupe « v » = la valeur) ; « motifs_tete » : seulement dans
+# les premières lignes d'une page ; « liste » : une personne par ligne, réunies en une proposition.
+champs:
+  client:
+    denomination:
+      etiquettes: ["raison sociale", "dénomination sociale", "dénomination", "nom de la société", "société", "client", "entité", "الاسم الاجتماعي", "التسمية", "company name", "entity"]
+      motifs_tete:
+        - '^(?P<v>(?:ste|societe)\s+(?!anonyme|a\s+responsabilite|unipersonnelle|en\s+nom)[^:;0-9]{3,70})$'
+        - '^(?P<v>شركة\s+(?!ذات|خفية)[^:،0-9]{3,60})$'
+      motifs:
+        - 'مجلس\s+إدارة\s+(?P<v>(?:بنك|شركة)\s+[^:،.0-9]{3,50}?)(?=\s+(?:في|المنعقد|وأصالة|بتاريخ|يوم)(?:\s|$)|\s*$)'
+        - "conseil\\s+d'administration\\s+de\\s+(?:la\\s+|l')?(?P<v>(?:banque|societe|compagnie|ste)\\s+[^:;,.0-9]{3,60}?)(?=\\s+(?:du|le|reuni|tenu|en\\s+date)\\b|\\s*$)"
+    forme_juridique:
+      etiquettes: ["forme juridique", "forme sociale", "الشكل القانوني", "legal form"]
+      valeurs: ["SA", "SARL", "SUARL", "SAS", "SNC", "SCS", "SCA", "GIE", "EURL", "société anonyme", "société à responsabilité limitée", "شركة خفية الاسم", "شركة ذات مسؤولية محدودة"]
+    matricule_fiscal:
+      etiquettes: ["matricule fiscal", "identifiant fiscal", "identifiant unique", "identifiant", "MF", "code TVA", "المعرف الجبائي", "المعرّف الجبائي", "الرقم الجبائي", "tax id"]
+      # 7 chiffres, lettre clé, code TVA, catégorie, 3 chiffres (ex. 1234567A/M/000, 1234567/A/M/000)
+      # la lettre est obligatoire : un 8e caractère lu « 0 » n'est jamais proposé
+      format: '\b\d{7}(?:\s?/?\s?[A-Z]){2,3}\s?/?\s?\d{3}\b|\b\d{7}\s?[A-Z]\b'
+      casse_stricte: true
+      type: identifiant
+    registre_commerce:
+      etiquettes: ["registre de commerce", "registre du commerce", "RC", "RNE", "السجل التجاري", "المعرف الوحيد", "معرفها الوحيد", "معرفه الوحيد"]
+      format: '\b\d{7}\s?[A-Z]\b|\b[A-Z]\s?\d{7}\b'
+      casse_stricte: true
+      type: identifiant
+    capital_social:
+      etiquettes: ["capital social", "capital", "رأس المال", "share capital"]
+      format: '\d[\d\s.,]*\d(?:\s?(?:DT|TND|dinars?|MDT|EUR|€|MAD|DH|دينار))?'
+      type: montant
+      motifs: ['رأسمال(?:ها|ه)\s+(?P<v>\d[\d\s.,]*\s*دينار)']
+    siege_social:
+      etiquettes: ["siège social", "adresse", "siège", "المقر الاجتماعي", "العنوان", "registered office", "address"]
+      motifs: ['مقر(?:ها|ه)\s+الاجتماعي\s+(?:كائن\s+ب)?(?P<v>\S.{5,100})$']
+    activite:
+      etiquettes: ["activité principale", "activité", "objet social", "secteur", "النشاط", "الغرض الاجتماعي", "business"]
+    date_creation:
+      etiquettes: ["date de création", "date de constitution", "constituée le", "تاريخ التأسيس", "date of incorporation"]
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b'
+    dirigeant:
+      etiquettes: ["président directeur général", "PDG", "directeur général", "gérant", "représentant légal", "président du conseil", "المدير العام", "الرئيس المدير العام", "الوكيل", "managing director", "CEO"]
+      type: nom
+      motifs:
+        - 'بتعيين\s+السيد[ةه]?\s+(?P<v>[^:،.]{4,50}?)\s+(?:خلفا|مدير|رئيس|وكيل)'
+        - 'السيد[ةه]?\s+(?P<v>[^:،.]{4,40}?)\s+بوصف(?:ه|ها)\s+(?:وكيل|مدير)'
+        - 'وكيل\s+الشركة\s+السيد[ةه]?\s+(?P<v>[^:،.]{4,40}?)\s+(?:بعنوان|في|عن)\s'
+        - '^[-–.\s]*(?P<v>[^:]{4,50}?)\s*[:|]\s*المدير[ةه]?\s+العام[ةه]?\s*$'
+        - '^[-–.\s]*(?:(?:m|mme|mr)\.?\s+)?(?P<v>[^:]{4,50}?)\s*:\s*direct(?:eur|rice)\s+general[e]?\s*$'
+    telephone:
+      etiquettes: ["téléphone", "tél", "tel", "الهاتف", "phone"]
+      format: '\+?\d[\d\s.-]{7,}\d'
+    email:
+      etiquettes: ["e-mail", "email", "courriel", "البريد الإلكتروني"]
+      format: '[\w.+-]+@[\w-]+\.[\w.-]+'
+    actionnaires:
+      etiquettes: ["actionnaire principal", "actionnaires", "associés", "groupe", "المساهمون", "shareholders"]
+
+  mission:
+    nature:
+      etiquettes: ["nature de la mission", "objet de la mission", "type de mission", "mission", "طبيعة المهمة", "engagement"]
+      valeurs: ["commissariat aux comptes", "audit légal", "audit contractuel", "revue limitée", "examen limité", "audit des comptes consolidés", "due diligence", "procédures convenues", "audit IFRS", "mission d'assistance", "مراقبة الحسابات", "تدقيق"]
+    exercice:
+      etiquettes: ["exercice clos le", "exercice clos", "exercice du", "période du", "arrêté au", "arrêté le", "arrêtés au", "arrêtées au", "bilan au", "état de résultat au", "exercice", "période", "arrêté au", "السنة المالية", "financial year", "year ended"]
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b(?:19|20)\d{2}\b'
+    date_nomination:
+      etiquettes: ["date de nomination", "nommé par", "désigné par", "assemblée générale ordinaire du", "AGO du", "تاريخ التعيين", "appointed"]
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b'
+    duree_mandat:
+      etiquettes: ["durée du mandat", "mandat", "pour une durée de", "مدة النيابة", "term"]
+    honoraires:
+      etiquettes: ["honoraires", "budget", "montant des honoraires", "الأتعاب", "fees"]
+      format: '[\d][\d\s.,]*\s?(?:DT|TND|dinars?|EUR|€|MAD|DH|HT|TTC|دينار)'
+    referentiel_comptable:
+      etiquettes: ["référentiel comptable", "normes comptables", "référentiel", "المعايير المحاسبية", "framework"]
+      valeurs: ["IFRS", "SCE", "système comptable des entreprises", "NCT", "normes comptables tunisiennes", "IFRS 17", "IFRS 9", "PCM", "plan comptable"]
+    normes_audit:
+      etiquettes: ["normes d'audit", "normes professionnelles", "معايير التدقيق"]
+      valeurs: ["ISA", "normes internationales d'audit", "NEP", "ISRE 2410"]
+    echeance:
+      etiquettes: ["date limite", "date de remise", "échéance", "délai", "rapport à remettre", "الأجل", "deadline"]
+      format: '\b\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(?:19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b'
+    co_commissaire:
+      etiquettes: ["co-commissaire", "cocommissaire", "commissaire aux comptes", "co-auditeur", "مراقب الحسابات"]
+    commissaire_aux_comptes:
+      type: nom
+      motifs:
+        - '^[-–.\s]*(?P<v>[^:]{4,50}?)\s*[:|]\s*مراقب\s+الحسابات\s*$'
+        - '^[-–.\s]*(?:(?:m|mme|mr)\.?\s+)?(?P<v>[^:]{4,50}?)\s*:\s*commissaire\s+aux\s+comptes\s*$'
+
+  organisation:
+    effectif:
+      etiquettes: ["effectif", "nombre d'employés", "nombre de salariés", "personnel", "عدد الأعوان", "headcount"]
+      format: '\b\d[\d\s]*\b'
+    directeur_financier:
+      etiquettes: ["directeur administratif et financier", "DAF", "directeur financier", "المدير المالي", "CFO"]
+    responsable_comptable:
+      etiquettes: ["chef comptable", "responsable comptable", "comptable", "رئيس قسم المحاسبة"]
+    systeme_information:
+      etiquettes: ["ERP", "logiciel comptable", "système d'information", "logiciel", "منظومة", "software"]
+      valeurs: ["SAP", "Sage", "Odoo", "Oracle", "Microsoft Dynamics", "Navision", "Ciel", "Cegid", "Talys", "Excel"]
+    audit_interne:
+      etiquettes: ["audit interne", "contrôle interne", "التدقيق الداخلي"]
+    comite_audit:
+      etiquettes: ["comité d'audit", "comité permanent d'audit", "لجنة التدقيق"]
+    date_reunion:            # date du conseil ou de l'assemblée dont le document est le procès-verbal
+      motifs:
+        - 'المنعقد[ةه]?\s+(?:يوم\s+(?:\S+\s+)?|بتاريخ\s+)(?P<v>\d{1,2}\s+(?:جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر|يناير|فبراير|أبريل|مايو|يونيو|يوليو|أغسطس)\s+(?:19|20)\d{2})'
+        - '(?:reunion|assemblee|seance)\b.{0,60}?\b(?:du|le|en\s+date\s+du)\s+(?P<v>\d{1,2}\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(?:19|20)\d{2})'
+    president_conseil:
+      type: nom
+      motifs:
+        - '^[-–.\s]*(?P<v>[^:]{4,50}?)\s*[:|]\s*رئيس\s+المجلس\s*$'
+        - '^[-–.\s]*(?:(?:m|mme|mr)\.?\s+)?(?P<v>[^:]{4,50}?)\s*:\s*president(?:e)?(?:\s+du\s+conseil)?\s*$'
+    membres_conseil:
+      type: nom
+      liste: true
+      motifs:
+        - '^[-–.\s]*(?P<v>[^:]{4,50}?)\s*(?:[:|]|\s\d)\W{0,4}(?:\d\s*)?ا?عضو[ةه]?\W*$'
+        - '^[-–.\s]*(?:(?:m|mme|mr)\.?\s+)?(?P<v>[^:]{4,50}?)\s*:\s*(?:membre|administrat(?:eur|rice))\s*$'
+    conseil:
+      etiquettes: ["conseil d'administration", "conseil de surveillance", "مجلس الإدارة", "board"]
+    filiales:
+      etiquettes: ["filiales", "filiale", "participations", "périmètre de consolidation", "الشركات التابعة", "subsidiaries"]
+
+# ---------------------------------------------------------------- cycles, risques et tests
+# Un cycle est détecté quand au moins « seuil » mots-clés distincts apparaissent dans le document, hors
+# des pages d'états financiers (une rubrique de bilan ne dit rien du process).
+# Ses risques et tests deviennent des propositions (méthode « referentiel », confiance plafonnée),
+# chacune liée aux segments qui contiennent les mots-clés trouvés.
+cycles:
+  ventes_clients:
+    libelle: Ventes / Clients
+    seuil: 2
+    mots_cles: ["chiffre d'affaires", "ventes", "facturation", "factures clients", "créances clients", "clients", "encaissement", "bon de livraison", "remise", "avoir", "المبيعات", "الحرفاء", "revenue", "receivables"]
+    risques:
+      - {code: VC-R1, libelle: "Chiffre d'affaires non exhaustif ou mal rattaché à l'exercice (séparation des exercices)", assertion: exhaustivite}
+      - {code: VC-R2, libelle: "Créances clients surévaluées : dépréciation insuffisante des créances douteuses", assertion: evaluation}
+      - {code: VC-R3, libelle: "Ventes fictives ou avoirs non comptabilisés", assertion: realite}
+    tests:
+      - {code: VC-T1, libelle: "Circularisation des soldes clients et procédures alternatives", risques: [VC-R3, VC-R2]}
+      - {code: VC-T2, libelle: "Test de séparation des exercices sur les livraisons et factures de fin et début d'exercice", risques: [VC-R1]}
+      - {code: VC-T3, libelle: "Revue de la balance âgée et du calcul des dépréciations", risques: [VC-R2]}
+      - {code: VC-T4, libelle: "Rapprochement chiffre d'affaires, déclarations de TVA et livraisons", risques: [VC-R1]}
+
+  achats_fournisseurs:
+    libelle: Achats / Fournisseurs
+    seuil: 2
+    mots_cles: ["achats", "fournisseurs", "bon de commande", "réception", "factures fournisseurs", "dettes fournisseurs", "décaissement", "appel d'offres", "المشتريات", "المزودين", "purchases", "payables"]
+    risques:
+      - {code: AF-R1, libelle: "Dettes fournisseurs non exhaustives (factures non parvenues)", assertion: exhaustivite}
+      - {code: AF-R2, libelle: "Achats fictifs ou paiements à des fournisseurs non autorisés", assertion: realite}
+      - {code: AF-R3, libelle: "Absence de séparation des tâches commande / réception / paiement", assertion: controle_interne}
+    tests:
+      - {code: AF-T1, libelle: "Recherche de passifs non comptabilisés (paiements postérieurs à la clôture)", risques: [AF-R1]}
+      - {code: AF-T2, libelle: "Circularisation des principaux fournisseurs", risques: [AF-R1, AF-R2]}
+      - {code: AF-T3, libelle: "Test de cheminement commande - réception - facture - paiement", risques: [AF-R3, AF-R2]}
+
+  tresorerie:
+    libelle: Trésorerie
+    seuil: 2
+    mots_cles: ["banque", "caisse", "trésorerie", "rapprochement bancaire", "chèque", "virement", "relevé bancaire", "signature", "الخزينة", "البنك", "cash", "bank"]
+    risques:
+      - {code: TR-R1, libelle: "Soldes bancaires non justifiés ou suspens anciens non apurés", assertion: existence}
+      - {code: TR-R2, libelle: "Détournement de fonds : pouvoirs de signature et accès à la caisse mal encadrés", assertion: controle_interne}
+    tests:
+      - {code: TR-T1, libelle: "Confirmation bancaire de tous les comptes, emprunts, garanties et signataires", risques: [TR-R1, TR-R2]}
+      - {code: TR-T2, libelle: "Revue des rapprochements bancaires de clôture et des suspens", risques: [TR-R1]}
+      - {code: TR-T3, libelle: "Inventaire de caisse à la clôture", risques: [TR-R2]}
+
+  stocks:
+    libelle: Stocks
+    seuil: 2
+    mots_cles: ["stock", "stocks", "inventaire", "magasin", "matières premières", "produits finis", "en-cours", "coût de revient", "المخزون", "inventory"]
+    risques:
+      - {code: ST-R1, libelle: "Existence des stocks non démontrée (inventaire physique non fiable)", assertion: existence}
+      - {code: ST-R2, libelle: "Stocks surévalués : coût mal calculé ou dépréciation des articles lents insuffisante", assertion: evaluation}
+    tests:
+      - {code: ST-T1, libelle: "Assistance à l'inventaire physique et comptages par sondage", risques: [ST-R1]}
+      - {code: ST-T2, libelle: "Revue du calcul du coût unitaire et des articles à rotation lente", risques: [ST-R2]}
+
+  immobilisations:
+    libelle: Immobilisations
+    seuil: 2
+    mots_cles: ["immobilisations", "investissements", "amortissement", "acquisition", "cession", "terrain", "construction", "matériel", "الأصول الثابتة", "الاستهلاكات", "fixed assets"]
+    risques:
+      - {code: IM-R1, libelle: "Immobilisations inexistantes ou cédées non sorties de l'actif", assertion: existence}
+      - {code: IM-R2, libelle: "Amortissements ou dépréciations mal calculés", assertion: evaluation}
+    tests:
+      - {code: IM-T1, libelle: "Vérification physique et documentaire des acquisitions significatives", risques: [IM-R1]}
+      - {code: IM-T2, libelle: "Recalcul des dotations aux amortissements", risques: [IM-R2]}
+
+  paie_personnel:
+    libelle: Paie / Personnel
+    seuil: 2
+    mots_cles: ["salaires", "paie", "personnel", "CNSS", "charges sociales", "congés payés", "primes", "الأجور", "الضمان الاجتماعي", "payroll"]
+    risques:
+      - {code: PA-R1, libelle: "Salariés fictifs ou rémunérations non autorisées", assertion: realite}
+      - {code: PA-R2, libelle: "Charges sociales et provisions (congés, indemnités de départ) incomplètes", assertion: exhaustivite}
+    tests:
+      - {code: PA-T1, libelle: "Rapprochement livre de paie, comptabilité et déclarations CNSS", risques: [PA-R1, PA-R2]}
+      - {code: PA-T2, libelle: "Test des entrées et sorties de personnel et des contrats", risques: [PA-R1]}
+
+  fiscalite:
+    libelle: Fiscalité
+    seuil: 2
+    mots_cles: ["TVA", "impôt sur les sociétés", "retenue à la source", "déclaration fiscale", "contrôle fiscal", "redressement", "acompte provisionnel", "الأداء على القيمة المضافة", "الضريبة", "tax"]
+    risques:
+      - {code: FI-R1, libelle: "Passif fiscal non provisionné (contrôle en cours ou redressement)", assertion: exhaustivite}
+      - {code: FI-R2, libelle: "Déclarations fiscales non concordantes avec la comptabilité", assertion: exactitude}
+    tests:
+      - {code: FI-T1, libelle: "Rapprochement des déclarations TVA, retenues et IS avec la comptabilité", risques: [FI-R2]}
+      - {code: FI-T2, libelle: "Revue des notifications et contentieux fiscaux, appréciation de la provision", risques: [FI-R1]}
+
+  financement:
+    libelle: Financement / Emprunts
+    seuil: 2
+    mots_cles: ["emprunt", "crédit", "leasing", "garantie", "hypothèque", "nantissement", "covenant", "échéancier", "القروض", "الضمانات", "loan"]
+    risques:
+      - {code: FN-R1, libelle: "Engagements et garanties hors bilan non déclarés", assertion: exhaustivite}
+      - {code: FN-R2, libelle: "Classement court terme / long terme erroné ou non-respect de covenants", assertion: presentation}
+    tests:
+      - {code: FN-T1, libelle: "Confirmation des emprunts et garanties auprès des banques", risques: [FN-R1]}
+      - {code: FN-T2, libelle: "Revue des contrats de prêt, échéanciers et clauses de remboursement anticipé", risques: [FN-R2]}
+
+  gouvernance_juridique:
+    libelle: Gouvernance / Juridique
+    seuil: 2
+    mots_cles: ["assemblée générale", "conseil d'administration", "procès-verbal", "conventions réglementées", "parties liées", "litige", "contentieux", "الجلسة العامة", "الأطراف ذات العلاقة", "related parties"]
+    risques:
+      - {code: GJ-R1, libelle: "Conventions réglementées ou transactions avec parties liées non autorisées ou non déclarées", assertion: presentation}
+      - {code: GJ-R2, libelle: "Litiges non provisionnés", assertion: exhaustivite}
+    tests:
+      - {code: GJ-T1, libelle: "Lecture des procès-verbaux d'AG et de CA de l'exercice et postérieurs", risques: [GJ-R1, GJ-R2]}
+      - {code: GJ-T2, libelle: "Lettres de confirmation aux avocats", risques: [GJ-R2]}
+
+  assurance_ifrs17:
+    libelle: Assurance / Réassurance (IFRS 17)
+    seuil: 2
+    mots_cles: ["IFRS 17", "provisions techniques", "réassurance", "primes acquises", "sinistres", "CSM", "marge de service contractuelle", "PAA", "BBA", "RA", "ajustement pour risque", "Insurance"]
+    risques:
+      - {code: AS-R1, libelle: "Provisions techniques (passif pour sinistres survenus) sous-évaluées", assertion: evaluation}
+      - {code: AS-R2, libelle: "Agrégation des contrats et choix du modèle (PAA / BBA) non conformes à IFRS 17", assertion: presentation}
+    tests:
+      - {code: AS-T1, libelle: "Revue actuarielle indépendante des hypothèses et de l'ajustement pour risque", risques: [AS-R1]}
+      - {code: AS-T2, libelle: "Revue de l'éligibilité au PAA et des regroupements de contrats", risques: [AS-R2]}
+
+# Phrases qui signalent un risque ou une faiblesse dans le texte lui-même : la phrase entière
+# devient une proposition « risque » (méthode « regle »), liée à son segment.
+signaux_risque: ["risque", "faiblesse", "défaillance", "anomalie", "irrégularité", "non conforme", "absence de", "insuffisance", "retard", "fraude", "litige", "émet des réserves", "avec réserve", "sous réserve de", "incertitude", "continuité d'exploitation", "خطر", "مخاطر", "نقص", "risk", "weakness"]

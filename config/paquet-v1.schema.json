@@ -3,66 +3,505 @@
   "$id": "agents-audit/paquet-v1",
   "title": "Paquet v1 : résultat d'un traitement d'agent versé à Audit-Book",
   "type": "object",
-  "required": ["format", "id", "cree_le", "client_id", "mission_id", "source", "modeles"],
+  "required": [
+    "format",
+    "id",
+    "cree_le",
+    "client_id",
+    "mission_id",
+    "source",
+    "modeles"
+  ],
   "additionalProperties": false,
   "properties": {
-    "format": {"const": "paquet-v1"},
-    "id": {"type": "string", "description": "Empreinte SHA-256 du paquet sans ce champ : un même paquet n'est versé qu'une fois", "pattern": "^[0-9a-f]{64}$"},
-    "cree_le": {"type": "string", "format": "date-time"},
-    "client_id": {"type": "integer", "description": "Choisi dans GET /api/agents/missions, jamais saisi librement"},
-    "mission_id": {"type": "integer"},
+    "format": {
+      "const": "paquet-v1"
+    },
+    "id": {
+      "type": "string",
+      "description": "Empreinte SHA-256 du paquet sans ce champ : un même paquet n'est versé qu'une fois",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "cree_le": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "client_id": {
+      "type": "integer",
+      "description": "Choisi dans GET /api/agents/missions, jamais saisi librement"
+    },
+    "mission_id": {
+      "type": "integer"
+    },
     "source": {
-      "type": "object", "required": ["nom", "sha256", "type", "duree_s"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "nom",
+        "sha256",
+        "type",
+        "duree_s"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "nom": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "type": {"enum": ["audio", "video", "document"]}, "duree_s": {"type": ["number", "null"]}
+        "nom": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "type": {
+          "enum": [
+            "audio",
+            "video",
+            "document"
+          ]
+        },
+        "duree_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pages": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "type_mime": {
+          "type": "string"
+        }
       }
     },
-    "modeles": {"type": "array", "minItems": 1, "items": {
-      "type": "object", "required": ["role", "nom", "sha256"], "additionalProperties": false,
-      "properties": {"role": {"type": "string"}, "nom": {"type": "string"}, "sha256": {"type": "string"}}}},
-    "intervenants": {"type": "array", "items": {
-      "type": "object", "required": ["code"], "additionalProperties": false,
-      "properties": {"code": {"type": "string", "pattern": "^I[0-9]+$"}, "nom": {"type": ["string", "null"], "description": "Saisi par un humain uniquement"}, "nomme_par": {"type": ["string", "null"]}}}},
-    "transcription": {"type": "array", "description": "Couche fidèle : langue réellement parlée", "items": {"$ref": "#/$defs/segment"}},
-    "normalisation": {"type": "array", "description": "Version normalisée, liée segment par segment, jamais substituée", "items": {"$ref": "#/$defs/derive"}},
-    "traduction": {
-      "type": "object", "required": ["langue_cible", "segments"], "additionalProperties": false,
-      "properties": {"langue_cible": {"enum": ["fr", "ar", "en"]}, "segments": {"type": "array", "items": {"$ref": "#/$defs/derive"}}}
+    "modeles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "role",
+          "nom",
+          "sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "nom": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      }
     },
-    "constats": {"type": "array", "description": "Deviennent des propositions dans « À valider »", "items": {
-      "type": "object", "required": ["categorie", "texte", "sources", "confiance"], "additionalProperties": false,
+    "intervenants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^I[0-9]+$"
+          },
+          "nom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Saisi par un humain uniquement"
+          },
+          "nomme_par": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "transcription": {
+      "type": "array",
+      "description": "Couche fidèle : langue réellement parlée",
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    },
+    "normalisation": {
+      "type": "array",
+      "description": "Version normalisée, liée segment par segment, jamais substituée",
+      "items": {
+        "$ref": "#/$defs/derive"
+      }
+    },
+    "traduction": {
+      "type": "object",
+      "required": [
+        "langue_cible",
+        "segments"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "categorie": {"enum": ["procedure", "controle_realise", "controle_non_realise", "responsabilite", "anomalie", "risque", "decision", "action", "document_a_obtenir", "a_confirmer"]},
-        "texte": {"type": "string"},
-        "sources": {"type": "array", "minItems": 1, "items": {"type": "string", "description": "Identifiant de segment de la transcription"}},
-        "confiance": {"type": "number", "minimum": 0, "maximum": 1},
-        "test_programme": {"type": ["string", "null"], "description": "Test de la bibliothèque proposé, à confirmer par l'auditeur"}
-      }}},
-    "livrables": {"type": "array", "items": {
-      "type": "object", "required": ["type", "langue", "fichier", "sha256"], "additionalProperties": false,
-      "properties": {"type": {"type": "string"}, "langue": {"enum": ["fr", "ar", "en"]}, "fichier": {"type": "string"}, "sha256": {"type": "string"}}}},
-    "qualite": {"type": "object", "description": "Résultat de l'agent G : contrôles passés et alertes"}
+        "langue_cible": {
+          "enum": [
+            "fr",
+            "ar",
+            "en"
+          ]
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/derive"
+          }
+        }
+      }
+    },
+    "constats": {
+      "type": "array",
+      "description": "Deviennent des propositions dans « À valider »",
+      "items": {
+        "type": "object",
+        "required": [
+          "categorie",
+          "texte",
+          "sources",
+          "confiance"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "categorie": {
+            "enum": [
+              "procedure",
+              "controle_realise",
+              "controle_non_realise",
+              "responsabilite",
+              "anomalie",
+              "risque",
+              "decision",
+              "action",
+              "document_a_obtenir",
+              "a_confirmer"
+            ]
+          },
+          "texte": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "description": "Identifiant de segment de la transcription"
+            }
+          },
+          "confiance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "test_programme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test de la bibliothèque proposé, à confirmer par l'auditeur"
+          }
+        }
+      }
+    },
+    "livrables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "langue",
+          "fichier",
+          "sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "langue": {
+            "enum": [
+              "fr",
+              "ar",
+              "en"
+            ]
+          },
+          "fichier": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "pre_remplissage": {
+      "type": "array",
+      "description": "Propositions de pré-remplissage : deviennent des propositions dans « À valider », jamais écrites directement",
+      "items": {
+        "type": "object",
+        "required": [
+          "domaine",
+          "champ",
+          "valeur",
+          "sources",
+          "extrait",
+          "confiance",
+          "methode",
+          "statut"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "domaine": {
+            "enum": [
+              "client",
+              "mission",
+              "organisation",
+              "process",
+              "risque",
+              "test"
+            ]
+          },
+          "champ": {
+            "type": "string"
+          },
+          "valeur": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^S[0-9]+$"
+            }
+          },
+          "extrait": {
+            "type": "string",
+            "minLength": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "confiance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "methode": {
+            "enum": [
+              "regle",
+              "referentiel",
+              "modele_langage"
+            ]
+          },
+          "origine_lecture": {
+            "enum": [
+              "texte_natif",
+              "ocr"
+            ]
+          },
+          "statut": {
+            "enum": [
+              "proposee",
+              "acceptee",
+              "rejetee"
+            ]
+          },
+          "occurrences": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "conflit": {
+            "type": "boolean"
+          },
+          "mots_cles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cycle": {
+            "type": "string"
+          },
+          "assertion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test_programme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Code du test proposé, à confirmer par l'auditeur"
+          },
+          "risques_couverts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modele": {
+            "type": "string"
+          },
+          "unite": {
+            "type": "string",
+            "description": "Unité d'un montant quand elle est établie par le document (dinars, millimes)"
+          },
+          "remarque": {
+            "type": "string",
+            "description": "Point à vérifier ou recoupement trouvé dans le document"
+          }
+        }
+      }
+    },
+    "qualite": {
+      "type": "object",
+      "description": "Résultat de l'agent G : contrôles passés et alertes"
+    }
   },
   "$defs": {
     "segment": {
-      "type": "object", "required": ["id", "debut", "fin", "langue", "texte", "statut"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "langue",
+        "texte",
+        "statut"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "id": {"type": "string", "pattern": "^S[0-9]+$"},
-        "debut": {"type": "number", "minimum": 0}, "fin": {"type": "number", "minimum": 0},
-        "intervenant": {"type": ["string", "null"]},
-        "langue": {"enum": ["fr", "en", "ar", "aeb", "mixte", "inconnue"]},
-        "langue_estimee": {"type": "boolean", "description": "Vrai pour toute distinction Derja / arabe standard"},
-        "texte": {"type": "string"},
-        "statut": {"enum": ["sur", "incertain", "inaudible"]},
-        "confiance": {"type": "number", "minimum": 0, "maximum": 1},
-        "origine": {"enum": ["parole", "ecran"], "description": "Ce qui est dit ou ce qui est affiché (vidéo)"},
-        "corrige_par": {"type": ["string", "null"]}
-      }
+        "id": {
+          "type": "string",
+          "pattern": "^S[0-9]+$"
+        },
+        "debut": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "intervenant": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "langue": {
+          "enum": [
+            "fr",
+            "en",
+            "ar",
+            "aeb",
+            "mixte",
+            "inconnue"
+          ]
+        },
+        "langue_estimee": {
+          "type": "boolean",
+          "description": "Vrai pour toute distinction Derja / arabe standard"
+        },
+        "texte": {
+          "type": "string"
+        },
+        "statut": {
+          "enum": [
+            "sur",
+            "incertain",
+            "inaudible"
+          ]
+        },
+        "confiance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "origine": {
+          "enum": [
+            "parole",
+            "ecran",
+            "texte_natif",
+            "ocr"
+          ],
+          "description": "Ce qui est dit, affiché (vidéo), lu dans la couche texte ou lu par OCR"
+        },
+        "corrige_par": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Documents : page (ou feuille Excel) d'où vient le segment"
+        },
+        "bbox": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Zone lue par l'OCR : x, y, largeur, hauteur"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "debut",
+            "fin"
+          ]
+        },
+        {
+          "required": [
+            "page"
+          ]
+        }
+      ]
     },
     "derive": {
-      "type": "object", "required": ["segment", "texte"], "additionalProperties": false,
-      "properties": {"segment": {"type": "string"}, "texte": {"type": "string"}, "ambiguites": {"type": "array", "items": {"type": "string"}}}
+      "type": "object",
+      "required": [
+        "segment",
+        "texte"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "segment": {
+          "type": "string"
+        },
+        "texte": {
+          "type": "string"
+        },
+        "ambiguites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     }
-  }
+  },
+  "description": "Révision 1.1 (19/12/2026) : ajouts compatibles pour les documents (page, zone, origine OCR) et section pre_remplissage."
 }
