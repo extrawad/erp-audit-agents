@@ -209,3 +209,62 @@ def test_ligne_sautee_reperee(tmp_path):
     lues = [LigneOCR("a", 0.9, (90, y, 800, 60)) for y in (45, 245)]
     trouvees = lignes_sautees(img, lues)
     assert len(trouvees) == 1 and 140 < trouvees[0][1] < 210
+
+
+RESULTAT_FICTIF = [
+    "Etat de résultat", "2025 | 2024",
+    "Revenus | 1 000 000 | 900 000", "Total des produits d'exploitation | 1 000 000 | 900 000",
+    "Variation de stock | -50 000 | -20 000", "Achats | 400 000 | 380 000", "Charges de personnel | 200 000 | 190 000",
+    "Total des charges d'exploitation | 550 000 | 550 000", "Résultat d'exploitation | 450 000 | 350 000",
+    "Charges financières | 30 000 | 25 000", "Produits exceptionnels | 5 000 | 2 000",
+    "Résultat avant impôt | 425 000 | 327 000", "Impôt sur les bénéfices | 100 000 | 80 000",
+    "Résultat net | 325 000 | 247 000", "Résultat après modifications | 325 000 | 247 000",
+]
+BILAN_FICTIF = ["Bilan", "2025 | 2024", "Immobilisations | 700 000 | 650 000", "Stocks | 200 000 | 150 000",
+                "Clients | 100 000 | 90 000", "Total des actifs | 1 000 000 | 890 000",
+                "Capital social | 300 000 | 300 000", "Réserves | 400 000 | 340 000",
+                "Total des capitaux propres | 700 000 | 640 000", "Fournisseurs | 300 000 | 250 000",
+                "Total des passifs | 300 000 | 250 000",
+                "Total des capitaux propres et des passifs | 1 000 000 | 890 000"]
+
+
+def _controler(tmp_path, lignes, **remplacements):
+    from document_analysis.controle_arithmetique import controler
+    texte = "\n".join(lignes)
+    for ancien, nouveau in remplacements.get("r", []):
+        assert texte.count(ancien) == 1
+        texte = texte.replace(ancien, nouveau)
+    f = tmp_path / "etats.txt"
+    f.write_text(texte, encoding="utf-8")
+    doc = LecteurDocuments(None).lire(f)
+    return doc, controler(doc)
+
+
+def test_etats_financiers_justes_sans_alerte(tmp_path):
+    for lignes in (RESULTAT_FICTIF, BILAN_FICTIF):
+        doc, c = _controler(tmp_path, lignes)
+        assert c["ecarts_arithmetiques"] == 0 and c["totaux_non_verifies"] == 0, doc.alertes
+        assert c["totaux_verifies"] >= 6
+        assert all(s.statut == "sur" for s in doc.segments)
+    # mêmes montants sans séparateur de colonnes, comme dans un PDF numérique
+    doc, c = _controler(tmp_path, [l.replace(" | ", " ") for l in RESULTAT_FICTIF])
+    assert c["ecarts_arithmetiques"] == 0, doc.alertes
+
+
+def test_signe_perdu_et_montant_coupe(tmp_path):
+    doc, c = _controler(tmp_path, RESULTAT_FICTIF, r=[
+        ("-50 000 | -20 000", "-50 000 | 20 000"),
+        ("après modifications | 325 000", "après modifications | 1 | 325 00")])
+    assert c["ecarts_arithmetiques"] == 2, doc.alertes
+    assert "colonne 2024" in doc.alertes[0] and "20 000 serait -20 000" in doc.alertes[0]
+    assert "325 00 » serait 325 000" in doc.alertes[1]
+    incertains = [s.texte for s in doc.segments if s.statut == "incertain"]
+    assert any(t.startswith("Variation de stock") for t in incertains)
+    assert any("20 000" in t and "-20 000" not in t for t in incertains)      # rien n'est corrigé
+
+
+def test_bilan_desequilibre(tmp_path):
+    doc, c = _controler(tmp_path, BILAN_FICTIF, r=[
+        ("Total des actifs | 1 000 000", "Total des actifs | 1 000 800")])
+    assert c["ecarts_arithmetiques"] == 2, doc.alertes          # somme de l'actif, puis actif = passif
+    assert any("total des actifs" in a for a in doc.alertes)

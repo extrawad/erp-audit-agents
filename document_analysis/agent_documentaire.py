@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 
+from .controle_arithmetique import controler
 from .lecture_documents import LecteurDocuments, sha256_fichier
 from .moteur_ocr import MoteurTesseract, TesseractIntrouvable
 from .pre_remplissage import PreRemplisseur, charger_referentiel
@@ -82,6 +83,7 @@ def construire_paquet(chemin: str | Path, client_id: int, mission_id: int, confi
                                dpi_rendu=o.get("dpi_rendu", 300),
                                seuil_incertain=config["controle_qualite"]["seuil_confiance_segment"])
     doc = lecteur.lire(chemin)
+    arithmetique = controler(doc)      # écarts ajoutés aux alertes, lignes en cause « incertaines »
     alertes += doc.alertes
 
     ref_chemin = RACINE / config["pre_remplissage"]["referentiel"]
@@ -120,7 +122,8 @@ def construire_paquet(chemin: str | Path, client_id: int, mission_id: int, confi
             "agent": f"{config['identite']['code']} {config['identite']['version']}",
             "segments": len(segments), "segments_ocr": nb_ocr, "segments_incertains": nb_incertains,
             "propositions": len(propositions),
-            "controles": {"chaque_proposition_a_une_source": all(p["sources"] for p in propositions)},
+            "controles": {"chaque_proposition_a_une_source": all(p["sources"] for p in propositions),
+                          **arithmetique},
             "alertes": alertes,
         },
     }
