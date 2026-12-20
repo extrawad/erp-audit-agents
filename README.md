@@ -16,6 +16,8 @@ Application autonome, locale et hors ligne, qui transcrit, traduit et analyse de
 
 - `documentation/` : plan de phase 1.
 - `config/modele-agent.yaml` : modèle standard de configuration d'un agent.
-- `config/paquet-v1.schema.json` : format du paquet envoyé à Audit-Book.
+- `config/paquet-v1.schema.json` : format du paquet envoyé à Audit-Book (révision 1.1 : documents et pré-remplissage).
+- `config/agent-A-documentaire.yaml`, `document_analysis/`, `knowledge_base/referentiel_pre_remplissage.yaml` : agent A documentaire, lecture OCR Tesseract et pré-remplissage client, mission, organisation, process, risques et tests (voir `document_analysis/README.md`).
+- `tests/` : essais sur documents fictifs (`python -m pytest -q tests`).
 
 Ce dépôt ne contient ni données de clients, ni enregistrements, ni modèles IA (voir `.gitignore`).
